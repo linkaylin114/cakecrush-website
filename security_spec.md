@@ -1,0 +1,23 @@
+# Cake Crush Admin Portal v1.0 — Security & RBAC Specification
+
+## 1. Roles & Identity
+- **Bootstrap Central Admin**: `linkaylin411@gmail.com` (`request.auth.token.email_verified == true`).
+- **Staff Roles** (stored in `/staffAccounts/{uid}`):
+  - `central_admin`: Full read/write across all operational collections, product master, pricing config, tags, collections, accessories, website content/drafts, media, branches, staff accounts/invites, all order/event requests, and audit logs.
+  - `branch_manager`: Read active staff profile; manage `branchInventory` for assigned `branchIds`; create/read `inventoryLogs` for assigned `branchIds`; read/update `orderRequests` assigned to their `branchIds` or unassigned (`assignedBranchId == ''`), including status updates, branch assignment, and final sales quotes. Blocked from editing products, pricingConfig, tags, collections, accessories, siteContent, branches, or staffAccounts.
+  - `branch_staff`: Read active staff profile; update `branchInventory` quantities/active/syncStatus for assigned `branchIds`; create/read `inventoryLogs` for assigned `branchIds`; read/update operational status/notes on permitted `orderRequests` (assigned to their `branchIds` or unassigned), without mutating `quoteHistory` or `confirmedOrderCode`. Strictly blocked from products, pricingConfig, tags, collections, accessories, siteContent, branches, or staffAccounts.
+- **Unauthenticated Customers**:
+  - Read published products (`status == 'published'`), branches, tagConfig, branchInventory, collections, accessories, pricingConfig, published siteContent, mediaAssets.
+  - Submit new `orderRequests/{requestCode}` (always forced to `reviewStatus == 'awaiting_sales_review'`, never auto-confirmed) and corresponding sanitized `orderRequestReceipts/{requestCode}` (no raw phone/address).
+  - Read single `orderRequestReceipts/{requestCode}` by exact code (list denied) so customers can track status on `/yeu-cau/:code` without exposing PII.
+
+## 2. PII & Split-Collection Isolation
+- Customer full phone numbers and street addresses exist ONLY in `/orderRequests/{requestCode}` (never readable by unauthenticated users or non-authorized branches).
+- Staff emails and roles exist ONLY in `/staffAccounts/{uid}` and `/staffInvites/{inviteId}` (readable only by owner or `central_admin`).
+- Public tracking uses `/orderRequestReceipts/{requestCode}` which stores only `maskedPhone`, display name, status, and non-sensitive quote info, with `allow list: if false`.
+
+## 3. Data Integrity & Immutability
+- Every collection enforces strict schema validation (`isValid*`), string length bounds, and non-negative numeric invariants (`onHandQty >= 0`, `reservedQty >= 0`, `priceVnd >= 0`).
+- Every update restricts mutable fields via `request.resource.data.diff(resource.data).affectedKeys().hasOnly([...])`.
+- `inventoryLogs` and `auditLogs` are append-only (`allow update, delete: if false`).
+- Self-privilege escalation is impossible: a user can only self-create `/staffAccounts/{uid}` if they are the verified bootstrap email OR they hold an active `/staffInvites/{email}` document whose `role` and `branchIds` match the created document exactly.

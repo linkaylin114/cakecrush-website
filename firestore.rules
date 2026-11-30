@@ -1,0 +1,616 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // DEFAULT DENY
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // HELPER FUNCTIONS — AUTHENTICATION & RBAC
+    // =========================================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isAuthenticated()
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9._:@+-]+$');
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isBootstrapCentralAdmin() {
+      return isVerifiedEmail() && request.auth.token.email.lower() == 'linkaylin411@gmail.com';
+    }
+
+    function staffDocExists() {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/staffAccounts/$(request.auth.uid));
+    }
+
+    function getStaffDoc() {
+      return get(/databases/$(database)/documents/staffAccounts/$(request.auth.uid)).data;
+    }
+
+    function isActiveStaff() {
+      return isBootstrapCentralAdmin()
+        || (staffDocExists() && getStaffDoc().active == true);
+    }
+
+    function isCentralAdmin() {
+      return isBootstrapCentralAdmin()
+        || (staffDocExists() && getStaffDoc().active == true && getStaffDoc().role == 'central_admin');
+    }
+
+    function isBranchManager() {
+      return staffDocExists() && getStaffDoc().active == true && getStaffDoc().role == 'branch_manager';
+    }
+
+    function isBranchStaff() {
+      return staffDocExists() && getStaffDoc().active == true && getStaffDoc().role == 'branch_staff';
+    }
+
+    function hasBranchAccess(branchId) {
+      return isCentralAdmin()
+        || (staffDocExists()
+          && getStaffDoc().active == true
+          && getStaffDoc().branchIds is list
+          && branchId in getStaffDoc().branchIds);
+    }
+
+    function canAccessRequestBranch(assignedBranchId) {
+      return isCentralAdmin()
+        || (isActiveStaff() && (assignedBranchId == '' || hasBranchAccess(assignedBranchId)));
+    }
+
+    // =========================================================================
+    // SCHEMA VALIDATORS
+    // =========================================================================
+    function isValidBranch(data, branchId) {
+      return isValidId(branchId)
+        && data.id == branchId
+        && isNonEmptyString(data.name, 160)
+        && isNonEmptyString(data.shortName, 80)
+        && isOptionalString(data.district, 100)
+        && isNonEmptyString(data.address, 260)
+        && isOptionalString(data.hours, 120)
+        && isOptionalString(data.phone, 40)
+        && data.active is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000;
+    }
+
+    function isValidRole(role) {
+      return role in ['central_admin', 'branch_manager', 'branch_staff'];
+    }
+
+    function isValidStaffAccount(data, uid) {
+      return isValidId(uid)
+        && data.uid == uid
+        && isNonEmptyString(data.email, 160)
+        && isNonEmptyString(data.displayName, 120)
+        && isValidRole(data.role)
+        && data.branchIds is list && data.branchIds.size() <= 50
+        && data.active is bool
+        && isNonEmptyString(data.createdAt, 64)
+        && isNonEmptyString(data.updatedAt, 64);
+    }
+
+    function isValidStaffInvite(data, inviteId) {
+      return isValidId(inviteId)
+        && isNonEmptyString(data.email, 160)
+        && data.email.lower() == inviteId
+        && isNonEmptyString(data.displayName, 120)
+        && isValidRole(data.role)
+        && data.branchIds is list && data.branchIds.size() <= 50
+        && data.active is bool
+        && isNonEmptyString(data.createdAt, 64);
+    }
+
+    function matchesActiveInvite(uid, data) {
+      let emailKey = request.auth.token.email.lower();
+      return isVerifiedEmail()
+        && isOwner(uid)
+        && data.email.lower() == emailKey
+        && exists(/databases/$(database)/documents/staffInvites/$(emailKey))
+        && get(/databases/$(database)/documents/staffInvites/$(emailKey)).data.active == true
+        && data.role == get(/databases/$(database)/documents/staffInvites/$(emailKey)).data.role
+        && data.branchIds == get(/databases/$(database)/documents/staffInvites/$(emailKey)).data.branchIds
+        && data.active == true;
+    }
+
+    function isValidProduct(data, productId) {
+      return isValidId(productId)
+        && data.id == productId
+        && isNonEmptyString(data.slug, 160)
+        && isNonEmptyString(data.categoryId, 60)
+        && isNonEmptyString(data.name, 200)
+        && isOptionalString(data.shortDescription, 600)
+        && isOptionalString(data.description, 4000)
+        && data.photos is list && data.photos.size() <= 20
+        && data.status in ['draft', 'published', 'hidden']
+        && data.variants is list && data.variants.size() <= 30;
+    }
+
+    function isValidTagConfig(data, docId) {
+      return isValidId(docId)
+        && data.id == docId
+        && data.groups is list && data.groups.size() <= 30
+        && data.requiredByCategory is map;
+    }
+
+    function isValidBranchInventory(data, itemId) {
+      return isValidId(itemId)
+        && data.id == itemId
+        && isNonEmptyString(data.productId, 128)
+        && isNonEmptyString(data.branchId, 128)
+        && data.onHandQty is number && data.onHandQty >= 0 && data.onHandQty <= 10000
+        && data.reservedQty is number && data.reservedQty >= 0 && data.reservedQty <= 10000
+        && data.isActive is bool
+        && data.syncStatus in ['confirmed', 'unconfirmed']
+        && (!('sourceType' in data) || data.sourceType in ['master', 'daily_custom'])
+        && (!('approvalStatus' in data) || data.approvalStatus in ['approved', 'draft', 'pending_approval', 'rejected'])
+        && (!('masterProductId' in data) || isOptionalString(data.masterProductId, 128))
+        && (!('customImageUrl' in data) || isOptionalString(data.customImageUrl, 600000))
+        && (!('branchNote' in data) || isOptionalString(data.branchNote, 400))
+        && (!('selectedVariantId' in data) || isOptionalString(data.selectedVariantId, 120))
+        && (!('selectedVariantLabel' in data) || isOptionalString(data.selectedVariantLabel, 160))
+        && (!('selectedSize' in data) || isOptionalString(data.selectedSize, 80))
+        && (!('selectedFlavor' in data) || isOptionalString(data.selectedFlavor, 160))
+        && (!('overridePriceVnd' in data) || data.overridePriceVnd == null || (data.overridePriceVnd is number && data.overridePriceVnd >= 0 && data.overridePriceVnd <= 50000000))
+        && (!('dailyCakeName' in data) || isOptionalString(data.dailyCakeName, 200))
+        && (!('dailyCategoryId' in data) || isOptionalString(data.dailyCategoryId, 60))
+        && (!('dailyShortDescription' in data) || isOptionalString(data.dailyShortDescription, 500))
+        && (!('dailyEstimatedPriceVnd' in data) || (data.dailyEstimatedPriceVnd is number && data.dailyEstimatedPriceVnd >= 0 && data.dailyEstimatedPriceVnd <= 50000000))
+        && (!('dailyTags' in data) || data.dailyTags is map)
+        && (!('allowQuickWriting' in data) || data.allowQuickWriting is bool)
+        && (!('approvedByName' in data) || isOptionalString(data.approvedByName, 140))
+        && (!('approvedAt' in data) || isOptionalString(data.approvedAt, 64))
+        && (!('rejectionReason' in data) || isOptionalString(data.rejectionReason, 400))
+        && isNonEmptyString(data.updatedAt, 64);
+    }
+
+    function isValidBranchStaffInventoryCreate(data) {
+      return isActiveStaff()
+        && hasBranchAccess(data.branchId)
+        && (
+          (
+            (!('sourceType' in data) || data.sourceType == 'master')
+            && (!('approvalStatus' in data) || data.approvalStatus == 'approved')
+          )
+          || (
+            data.sourceType == 'daily_custom'
+            && data.approvalStatus in ['draft', 'pending_approval']
+            && data.isActive == false
+          )
+        );
+    }
+
+    function isValidBranchStaffInventoryUpdate(data, prev) {
+      return isActiveStaff()
+        && hasBranchAccess(prev.branchId)
+        && data.branchId == prev.branchId
+        && data.productId == prev.productId
+        && (!('sourceType' in prev) || data.sourceType == prev.sourceType)
+        && (
+          // Standard branch inventory update (stock, status, branch photo & branch details)
+          (
+            (!('sourceType' in prev) || prev.sourceType == 'master' || prev.approvalStatus == 'approved')
+            && (!('approvalStatus' in prev) || data.approvalStatus == prev.approvalStatus)
+            && data.diff(prev).affectedKeys().hasOnly([
+              'onHandQty',
+              'reservedQty',
+              'isActive',
+              'syncStatus',
+              'customImageUrl',
+              'branchNote',
+              'selectedVariantId',
+              'selectedVariantLabel',
+              'selectedSize',
+              'selectedFlavor',
+              'overridePriceVnd',
+              'updatedAt',
+              'updatedByUid',
+              'updatedByName'
+            ])
+          )
+          || (
+            // Editing an unapproved daily custom cake (cannot self-approve or activate publicly)
+            prev.sourceType == 'daily_custom'
+            && prev.approvalStatus in ['draft', 'pending_approval', 'rejected']
+            && data.approvalStatus in ['draft', 'pending_approval']
+            && data.isActive == false
+            && data.diff(prev).affectedKeys().hasOnly([
+              'onHandQty',
+              'reservedQty',
+              'isActive',
+              'syncStatus',
+              'approvalStatus',
+              'customImageUrl',
+              'branchNote',
+              'selectedVariantId',
+              'selectedVariantLabel',
+              'selectedSize',
+              'selectedFlavor',
+              'dailyCakeName',
+              'dailyCategoryId',
+              'dailyShortDescription',
+              'dailyEstimatedPriceVnd',
+              'dailyTags',
+              'allowQuickWriting',
+              'updatedAt',
+              'updatedByUid',
+              'updatedByName'
+            ])
+          )
+        );
+    }
+
+    function isValidInventoryLog(data, logId) {
+      return isValidId(logId)
+        && data.id == logId
+        && isNonEmptyString(data.inventoryId, 200)
+        && isNonEmptyString(data.productId, 128)
+        && isNonEmptyString(data.branchId, 128)
+        && data.nextOnHand is number && data.nextOnHand >= 0 && data.nextOnHand <= 10000
+        && data.nextReserved is number && data.nextReserved >= 0 && data.nextReserved <= 10000
+        && isNonEmptyString(data.actorUid, 128)
+        && data.actorUid == request.auth.uid
+        && isNonEmptyString(data.createdAt, 64);
+    }
+
+    function isValidReviewStatus(status) {
+      return status in [
+        'draft',
+        'submitted',
+        'awaiting_sales_review',
+        'in_consultation',
+        'awaiting_customer_confirmation',
+        'needs_changes',
+        'confirmed_by_sales',
+        'in_production',
+        'ready',
+        'completed',
+        'declined',
+        'cancelled'
+      ];
+    }
+
+    function isValidOrderRequestCreate(data, requestCode) {
+      return isValidId(requestCode)
+        && data.requestCode == requestCode
+        && isNonEmptyString(data.idempotencyKey, 128)
+        && data.requestType in ['standard', 'event_consultation']
+        && data.customer is map
+        && isNonEmptyString(data.customer.name, 140)
+        && isNonEmptyString(data.customer.phone, 40)
+        && data.contactChannel in ['zalo', 'messenger', 'instagram']
+        && data.fulfillment is map
+        && data.fulfillment.type in ['pickup', 'delivery']
+        && isNonEmptyString(data.fulfillment.requestedDate, 40)
+        && isNonEmptyString(data.fulfillment.requestedTimeSlot, 80)
+        && data.assignedBranchId is string && data.assignedBranchId.size() <= 128
+        && data.items is list && data.items.size() <= 30
+        && data.pricingStatus in ['priced', 'from_price', 'consultation_required']
+        && data.reviewStatus == 'awaiting_sales_review'
+        && (!('confirmedOrderCode' in data) || data.confirmedOrderCode == '')
+        && isNonEmptyString(data.submittedAt, 64);
+    }
+
+    function isValidOrderRequestUpdate(data, prev) {
+      return data.requestCode == prev.requestCode
+        && data.idempotencyKey == prev.idempotencyKey
+        && data.requestType == prev.requestType
+        && data.submittedAt == prev.submittedAt
+        && data.customer == prev.customer
+        && isValidReviewStatus(data.reviewStatus)
+        && data.assignedBranchId is string && data.assignedBranchId.size() <= 128;
+    }
+
+    function isValidOrderReceipt(data, requestCode) {
+      return isValidId(requestCode)
+        && data.requestCode == requestCode
+        && data.requestType in ['standard', 'event_consultation']
+        && isNonEmptyString(data.customerDisplayName, 140)
+        && isNonEmptyString(data.maskedPhone, 40)
+        && !('phone' in data)
+        && !('address' in data)
+        && data.contactChannel in ['zalo', 'messenger', 'instagram']
+        && data.pricingStatus in ['priced', 'from_price', 'consultation_required']
+        && isValidReviewStatus(data.reviewStatus)
+        && isNonEmptyString(data.submittedAt, 64);
+    }
+
+    function isValidCollection(data, collectionId) {
+      return isValidId(collectionId)
+        && data.id == collectionId
+        && isNonEmptyString(data.slug, 140)
+        && isNonEmptyString(data.title, 160)
+        && data.enabled is bool
+        && data.acceptingOrders is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000;
+    }
+
+    function isValidAccessory(data, accessoryId) {
+      return isValidId(accessoryId)
+        && data.id == accessoryId
+        && data.categoryId in ['candles', 'plates', 'hats', 'glasses', 'sashes']
+        && isNonEmptyString(data.name, 160)
+        && data.priceVnd is number && data.priceVnd >= 0 && data.priceVnd <= 10000000
+        && data.active is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000;
+    }
+
+    function isValidPricingConfig(data, docId) {
+      return isValidId(docId)
+        && data.id == docId
+        && data.standardIncludedKit is list && data.standardIncludedKit.size() <= 20
+        && data.bentoIncludedKit is list && data.bentoIncludedKit.size() <= 20
+        && data.numberCandlePriceVnd is number && data.numberCandlePriceVnd >= 0 && data.numberCandlePriceVnd <= 1000000;
+    }
+
+    function isValidSiteContent(data, sectionId) {
+      return isValidId(sectionId)
+        && data.id == sectionId
+        && data.socialSettings is map
+        && isNonEmptyString(data.updatedAt, 64);
+    }
+
+    function isValidMediaAsset(data, assetId) {
+      return isValidId(assetId)
+        && data.id == assetId
+        && isNonEmptyString(data.name, 200)
+        && isNonEmptyString(data.url, 600000)
+        && isNonEmptyString(data.folder, 80)
+        && isNonEmptyString(data.createdAt, 64);
+    }
+
+    function isValidAuditLog(data, logId) {
+      return isValidId(logId)
+        && data.id == logId
+        && isNonEmptyString(data.actorUid, 128)
+        && data.actorUid == request.auth.uid
+        && isNonEmptyString(data.actorName, 140)
+        && isNonEmptyString(data.actorRole, 40)
+        && isNonEmptyString(data.action, 80)
+        && isNonEmptyString(data.entityType, 80)
+        && isNonEmptyString(data.entityId, 160)
+        && isNonEmptyString(data.summary, 600)
+        && isNonEmptyString(data.createdAt, 64);
+    }
+
+    // =========================================================================
+    // CONNECTION HEALTH CHECK (NON-SENSITIVE)
+    // =========================================================================
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // =========================================================================
+    // BRANCHES — Public catalog read, Central Admin write
+    // =========================================================================
+    match /branches/{branchId} {
+      allow get, list: if true;
+      allow create, update: if isCentralAdmin() && isValidBranch(request.resource.data, branchId);
+      allow delete: if isCentralAdmin();
+    }
+
+    // =========================================================================
+    // STAFF ACCOUNTS & INVITES — Private RBAC (No Privilege Escalation)
+    // =========================================================================
+    match /staffAccounts/{uid} {
+      allow get: if isOwner(uid) || isCentralAdmin();
+      allow list: if isCentralAdmin();
+      allow create: if isValidStaffAccount(request.resource.data, uid)
+        && (
+          isCentralAdmin()
+          || (isBootstrapCentralAdmin() && isOwner(uid) && request.resource.data.role == 'central_admin' && request.resource.data.active == true)
+          || matchesActiveInvite(uid, request.resource.data)
+        );
+      allow update: if isValidStaffAccount(request.resource.data, uid)
+        && (
+          isCentralAdmin()
+          || (
+            isOwner(uid)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          )
+        );
+      allow delete: if isCentralAdmin() && !isOwner(uid);
+    }
+
+    match /staffInvites/{inviteId} {
+      allow get: if isCentralAdmin()
+        || (isVerifiedEmail() && inviteId == request.auth.token.email.lower());
+      allow list: if isCentralAdmin();
+      allow create, update: if isCentralAdmin() && isValidStaffInvite(request.resource.data, inviteId);
+      allow delete: if isCentralAdmin();
+    }
+
+    // =========================================================================
+    // PRODUCT MASTER — Public sees published only; Staff sees all; Central Admin writes
+    // =========================================================================
+    match /products/{productId} {
+      allow get, list: if resource.data.status == 'published' || isActiveStaff();
+      allow create, update: if isCentralAdmin() && isValidProduct(request.resource.data, productId);
+      allow delete: if isCentralAdmin();
+    }
+
+    // =========================================================================
+    // TAG CONFIG — Public filter taxonomy, Central Admin writes
+    // =========================================================================
+    match /tagConfig/{docId} {
+      allow get, list: if true;
+      allow create, update: if isCentralAdmin() && isValidTagConfig(request.resource.data, docId);
+      allow delete: if isCentralAdmin();
+    }
+
+    // =========================================================================
+    // BRANCH INVENTORY (CÓ SẴN HÔM NAY) — Public read approved/master; Branch-scoped writes
+    // =========================================================================
+    match /branchInventory/{itemId} {
+      allow get, list: if true;
+      allow create: if isValidBranchInventory(request.resource.data, itemId)
+        && (
+          isCentralAdmin()
+          || isValidBranchStaffInventoryCreate(request.resource.data)
+        );
+      allow update: if isValidBranchInventory(request.resource.data, itemId)
+        && (
+          isCentralAdmin()
+          || isValidBranchStaffInventoryUpdate(request.resource.data, resource.data)
+        );
+      allow delete: if isCentralAdmin();
+    }
+
+    match /inventoryLogs/{logId} {
+      allow get, list: if isCentralAdmin() || hasBranchAccess(resource.data.branchId);
+      allow create: if isActiveStaff()
+        && hasBranchAccess(request.resource.data.branchId)
+        && isValidInventoryLog(request.resource.data, logId);
+      allow update, delete: if false;
+    }
+
+    // =========================================================================
+    // ORDER & EVENT REQUESTS — Private Customer PII + Branch-Scoped RBAC
+    // =========================================================================
+    match /orderRequests/{requestCode} {
+      allow create: if isValidOrderRequestCreate(request.resource.data, requestCode);
+      allow get, list: if canAccessRequestBranch(resource.data.assignedBranchId);
+      allow update: if isValidOrderRequestUpdate(request.resource.data, resource.data)
+        && (
+          isCentralAdmin()
+          || (
+            isBranchManager()
+            && canAccessRequestBranch(resource.data.assignedBranchId)
+            && canAccessRequestBranch(request.resource.data.assignedBranchId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'reviewStatus',
+              'assignedBranchId',
+              'assignedStaffUid',
+              'assignedSaleName',
+              'confirmedOrderCode',
+              'finalConfirmedPriceVnd',
+              'quoteHistory',
+              'statusHistory',
+              'handoff',
+              'internalNote',
+              'updatedAt'
+            ])
+          )
+          || (
+            isBranchStaff()
+            && canAccessRequestBranch(resource.data.assignedBranchId)
+            && canAccessRequestBranch(request.resource.data.assignedBranchId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'reviewStatus',
+              'assignedBranchId',
+              'assignedStaffUid',
+              'assignedSaleName',
+              'statusHistory',
+              'handoff',
+              'internalNote',
+              'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isCentralAdmin();
+    }
+
+    // =========================================================================
+    // PUBLIC SANITIZED RECEIPTS — Non-PII single-document lookup only (No List)
+    // =========================================================================
+    match /orderRequestReceipts/{requestCode} {
+      allow get: if isValidId(requestCode);
+      allow list: if false;
+      allow create: if isValidOrderReceipt(request.resource.data, requestCode)
+        && request.resource.data.reviewStatus == 'awaiting_sales_review';
+      allow update: if isValidOrderReceipt(request.resource.data, requestCode)
+        && (
+          isActiveStaff()
+          || (
+            request.resource.data.requestCode == resource.data.requestCode
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['handoff', 'updatedAt'])
+          )
+        );
+      allow delete: if isCentralAdmin();
+    }
+
+    // =========================================================================
+    // COLLECTIONS, ACCESSORIES, PRICING CONFIG, SITE CONTENT, MEDIA
+    // =========================================================================
+    match /collections/{collectionId} {
+      allow get, list: if true;
+      allow create, update: if isCentralAdmin() && isValidCollection(request.resource.data, collectionId);
+      allow delete: if isCentralAdmin();
+    }
+
+    match /accessories/{accessoryId} {
+      allow get, list: if true;
+      allow create, update: if isCentralAdmin() && isValidAccessory(request.resource.data, accessoryId);
+      allow delete: if isCentralAdmin();
+    }
+
+    match /pricingConfig/{docId} {
+      allow get, list: if true;
+      allow create, update: if isCentralAdmin() && isValidPricingConfig(request.resource.data, docId);
+      allow delete: if isCentralAdmin();
+    }
+
+    match /siteContent/{sectionId} {
+      allow get, list: if true;
+      allow create, update: if isCentralAdmin() && isValidSiteContent(request.resource.data, sectionId);
+      allow delete: if isCentralAdmin();
+    }
+
+    match /siteContentDrafts/{sectionId} {
+      allow get, list: if isCentralAdmin();
+      allow create, update: if isCentralAdmin() && isValidSiteContent(request.resource.data, sectionId);
+      allow delete: if isCentralAdmin();
+    }
+
+    match /mediaAssets/{assetId} {
+      allow get, list: if true;
+      allow create: if isValidMediaAsset(request.resource.data, assetId)
+        && (
+          isCentralAdmin()
+          || (
+            isActiveStaff()
+            && request.resource.data.folder == 'branch_inventory'
+            && request.resource.data.uploadedByUid == request.auth.uid
+          )
+        );
+      allow update: if isCentralAdmin() && isValidMediaAsset(request.resource.data, assetId);
+      allow delete: if isCentralAdmin();
+    }
+
+    // =========================================================================
+    // AUDIT LOGS — Immutable Staff Action Trail
+    // =========================================================================
+    match /auditLogs/{logId} {
+      allow get, list: if isCentralAdmin()
+        || (isActiveStaff() && resource.data.actorUid == request.auth.uid);
+      allow create: if isActiveStaff() && isValidAuditLog(request.resource.data, logId);
+      allow update, delete: if false;
+    }
+  }
+}

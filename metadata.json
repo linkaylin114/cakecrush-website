@@ -1,0 +1,6 @@
+{
+  "name": "Cake Crush",
+  "description": "Website đặt bánh hiện đại tối giản cho thương hiệu Cake Crush — chọn mẫu, tự thiết kế bánh, xem giá dự kiến và gửi yêu cầu tư vấn qua chat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

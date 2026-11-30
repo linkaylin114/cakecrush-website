@@ -1,0 +1,388 @@
+{
+  "entities": {
+    "Branch": {
+      "title": "Store Branch",
+      "description": "Cake Crush retail branch record shared by Customer Website and Admin Portal.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "shortName": { "type": "string" },
+        "district": { "type": "string" },
+        "address": { "type": "string" },
+        "hours": { "type": "string" },
+        "phone": { "type": "string" },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "shortName", "address", "active", "sortOrder"]
+    },
+    "StaffAccount": {
+      "title": "Staff Account",
+      "description": "Internal staff RBAC account assigning role and multi-branch permissions.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["central_admin", "branch_manager", "branch_staff"] },
+        "branchIds": { "type": "array", "items": { "type": "string" } },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "branchIds", "active"]
+    },
+    "StaffInvite": {
+      "title": "Staff Invite",
+      "description": "Pre-authorized staff email invite specifying role and assigned branches before first Google login.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["central_admin", "branch_manager", "branch_staff"] },
+        "branchIds": { "type": "array", "items": { "type": "string" } },
+        "active": { "type": "boolean" },
+        "invitedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "role", "branchIds", "active"]
+    },
+    "ProductMaster": {
+      "title": "Product Master",
+      "description": "Single source of truth for Cake Crush cake products, variants, pricing references, and filter tags.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "code": { "type": "string" },
+        "slug": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "name": { "type": "string" },
+        "shortDescription": { "type": "string" },
+        "description": { "type": "string" },
+        "photos": { "type": "array", "items": { "type": "string" } },
+        "status": { "type": "string", "enum": ["draft", "published", "hidden"] },
+        "featured": { "type": "boolean" },
+        "defaultVariantId": { "type": "string" },
+        "variants": { "type": "array" },
+        "flavors": { "type": "array", "items": { "type": "string" } },
+        "decorPolicy": { "type": "string" },
+        "leadTimeNote": { "type": "string" },
+        "restrictionNotes": { "type": "array", "items": { "type": "string" } },
+        "tags": { "type": "object" },
+        "readyCakeDefaults": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "slug", "categoryId", "name", "status", "photos", "variants"]
+    },
+    "TagConfig": {
+      "title": "Product Tag Configuration",
+      "description": "Shared tag taxonomy and required-tag validation rules per cake category.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "groups": { "type": "array" },
+        "requiredByCategory": { "type": "object" },
+        "priceRanges": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "groups", "requiredByCategory"]
+    },
+    "BranchInventory": {
+      "title": "Branch Ready-Cake Inventory",
+      "description": "Per-branch ready-made cake stock quantities, branch-specific photos/overrides, and daily branch cake submissions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "productId": { "type": "string" },
+        "masterProductId": { "type": "string" },
+        "branchId": { "type": "string" },
+        "sourceType": { "type": "string", "enum": ["master", "daily_custom"] },
+        "approvalStatus": { "type": "string", "enum": ["approved", "draft", "pending_approval", "rejected"] },
+        "onHandQty": { "type": "number" },
+        "reservedQty": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "syncStatus": { "type": "string", "enum": ["confirmed", "unconfirmed"] },
+        "customImageUrl": { "type": "string", "maxLength": 600000 },
+        "branchNote": { "type": "string", "maxLength": 400 },
+        "selectedVariantId": { "type": "string", "maxLength": 120 },
+        "selectedVariantLabel": { "type": "string", "maxLength": 160 },
+        "selectedSize": { "type": "string", "maxLength": 80 },
+        "selectedFlavor": { "type": "string", "maxLength": 160 },
+        "overridePriceVnd": { "type": "number" },
+        "dailyCakeName": { "type": "string", "maxLength": 200 },
+        "dailyCategoryId": { "type": "string", "maxLength": 60 },
+        "dailyShortDescription": { "type": "string", "maxLength": 500 },
+        "dailyEstimatedPriceVnd": { "type": "number" },
+        "dailyTags": { "type": "object" },
+        "allowQuickWriting": { "type": "boolean" },
+        "approvedByName": { "type": "string", "maxLength": 140 },
+        "approvedAt": { "type": "string", "format": "date-time" },
+        "rejectionReason": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedByUid": { "type": "string" },
+        "updatedByName": { "type": "string" }
+      },
+      "required": ["id", "productId", "branchId", "onHandQty", "reservedQty", "isActive", "syncStatus", "updatedAt"]
+    },
+    "InventoryLog": {
+      "title": "Inventory Adjustment Log",
+      "description": "Immutable history of branch inventory changes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "inventoryId": { "type": "string" },
+        "productId": { "type": "string" },
+        "productName": { "type": "string" },
+        "branchId": { "type": "string" },
+        "previousOnHand": { "type": "number" },
+        "nextOnHand": { "type": "number" },
+        "previousReserved": { "type": "number" },
+        "nextReserved": { "type": "number" },
+        "reason": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "inventoryId", "productId", "branchId", "nextOnHand", "actorUid", "createdAt"]
+    },
+    "OrderRequest": {
+      "title": "Customer Order or Event Request",
+      "description": "Private customer cake order or event consultation request managed by sales and branch staff.",
+      "type": "object",
+      "properties": {
+        "requestCode": { "type": "string" },
+        "confirmedOrderCode": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "requestType": { "type": "string", "enum": ["standard", "event_consultation"] },
+        "customer": { "type": "object" },
+        "contactChannel": { "type": "string", "enum": ["zalo", "messenger", "instagram"] },
+        "fulfillment": { "type": "object" },
+        "assignedBranchId": { "type": "string" },
+        "assignedStaffUid": { "type": "string" },
+        "assignedSaleName": { "type": "string" },
+        "customerNote": { "type": "string" },
+        "internalNote": { "type": "string" },
+        "items": { "type": "array" },
+        "eventDetails": { "type": "object" },
+        "estimatedTotalVnd": { "type": "number" },
+        "finalConfirmedPriceVnd": { "type": "number" },
+        "pricingStatus": { "type": "string" },
+        "reviewStatus": { "type": "string" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "quoteHistory": { "type": "array" },
+        "handoff": { "type": "object" },
+        "statusHistory": { "type": "array" }
+      },
+      "required": ["requestCode", "idempotencyKey", "requestType", "customer", "contactChannel", "fulfillment", "assignedBranchId", "pricingStatus", "reviewStatus", "submittedAt"]
+    },
+    "OrderRequestReceipt": {
+      "title": "Public Sanitized Request Receipt",
+      "description": "Non-PII receipt view keyed by requestCode so customers can track status without exposing PII.",
+      "type": "object",
+      "properties": {
+        "requestCode": { "type": "string" },
+        "confirmedOrderCode": { "type": "string" },
+        "requestType": { "type": "string", "enum": ["standard", "event_consultation"] },
+        "customerDisplayName": { "type": "string" },
+        "maskedPhone": { "type": "string" },
+        "contactChannel": { "type": "string" },
+        "requestedDate": { "type": "string" },
+        "requestedTimeSlot": { "type": "string" },
+        "fulfillmentType": { "type": "string" },
+        "branchLabel": { "type": "string" },
+        "items": { "type": "array" },
+        "estimatedTotalVnd": { "type": "number" },
+        "latestQuote": { "type": "object" },
+        "pricingStatus": { "type": "string" },
+        "reviewStatus": { "type": "string" },
+        "handoff": { "type": "object" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestCode", "requestType", "customerDisplayName", "maskedPhone", "contactChannel", "pricingStatus", "reviewStatus", "submittedAt"]
+    },
+    "EditorialCollection": {
+      "title": "Editorial Collection",
+      "description": "Single-level seasonal or special collection tab with product assignments and overrides.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "slug": { "type": "string" },
+        "title": { "type": "string" },
+        "seasonLabel": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "acceptingOrders": { "type": "boolean" },
+        "status": { "type": "string" },
+        "sortOrder": { "type": "number" },
+        "productIds": { "type": "array", "items": { "type": "string" } },
+        "productOverrides": { "type": "object" },
+        "displayStartDate": { "type": "string" },
+        "displayEndDate": { "type": "string" },
+        "orderStartDate": { "type": "string" },
+        "orderEndDate": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "slug", "title", "enabled", "acceptingOrders", "sortOrder"]
+    },
+    "AccessoryItem": {
+      "title": "Accessory Master Item",
+      "description": "Extra party accessory item across the 5 Cake Crush accessory groups.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "code": { "type": "string" },
+        "categoryId": { "type": "string", "enum": ["candles", "plates", "hats", "glasses", "sashes"] },
+        "name": { "type": "string" },
+        "shortDesc": { "type": "string" },
+        "priceVnd": { "type": "number" },
+        "unitLabel": { "type": "string" },
+        "image": { "type": "string" },
+        "stockQty": { "type": "number" },
+        "active": { "type": "boolean" },
+        "variants": { "type": "array", "items": { "type": "string" } },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "categoryId", "name", "priceVnd", "active", "sortOrder"]
+    },
+    "PricingConfig": {
+      "title": "Pricing & Product Configuration",
+      "description": "Central Admin configuration for included kits, decor fees, flavors, and consultation rules preserving PricingAdapter.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "standardIncludedKit": { "type": "array" },
+        "bentoIncludedKit": { "type": "array" },
+        "numberCandlePriceVnd": { "type": "number" },
+        "decorSurcharges": { "type": "array" },
+        "consultationRules": { "type": "array" },
+        "flavorCatalog": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "standardIncludedKit", "bentoIncludedKit", "numberCandlePriceVnd"]
+    },
+    "SiteContent": {
+      "title": "Published Website Content",
+      "description": "Published CMS content for Homepage, Cake Events, Crush Club, Moments, and How to Order / FAQ.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "hero": { "type": "object" },
+        "featuredSection": { "type": "object" },
+        "eventsSection": { "type": "object" },
+        "socialSettings": { "type": "object" },
+        "moments": { "type": "array" },
+        "howToOrderSteps": { "type": "array" },
+        "faqs": { "type": "array" },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "publishedBy": { "type": "string" }
+      },
+      "required": ["id", "socialSettings", "publishedAt"]
+    },
+    "MediaAsset": {
+      "title": "Media Library Asset",
+      "description": "Optimized image asset stored for reuse across products, collections, accessories, and content.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "url": { "type": "string" },
+        "folder": { "type": "string" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "sizeBytes": { "type": "number" },
+        "uploadedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "url", "folder", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "Audit Log",
+      "description": "Immutable operational audit record for admin and staff actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "action": { "type": "string" },
+        "entityType": { "type": "string" },
+        "entityId": { "type": "string" },
+        "summary": { "type": "string" },
+        "branchId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "actorName", "actorRole", "action", "entityType", "entityId", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/branches/{branchId}": {
+      "schema": { "$ref": "#/entities/Branch" },
+      "description": "Cake Crush retail branches."
+    },
+    "/staffAccounts/{uid}": {
+      "schema": { "$ref": "#/entities/StaffAccount" },
+      "description": "Authenticated staff accounts with RBAC roles and branch assignments."
+    },
+    "/staffInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/StaffInvite" },
+      "description": "Email-keyed staff invites managed by Central Admin."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/ProductMaster" },
+      "description": "Product master catalog shared with Customer Website."
+    },
+    "/tagConfig/{docId}": {
+      "schema": { "$ref": "#/entities/TagConfig" },
+      "description": "Shared product tag groups and required-tag rules per category."
+    },
+    "/branchInventory/{itemId}": {
+      "schema": { "$ref": "#/entities/BranchInventory" },
+      "description": "Per-branch ready-cake inventory quantities and sync status."
+    },
+    "/inventoryLogs/{logId}": {
+      "schema": { "$ref": "#/entities/InventoryLog" },
+      "description": "Immutable branch inventory adjustment logs."
+    },
+    "/orderRequests/{requestCode}": {
+      "schema": { "$ref": "#/entities/OrderRequest" },
+      "description": "Private customer order and event consultation requests."
+    },
+    "/orderRequestReceipts/{requestCode}": {
+      "schema": { "$ref": "#/entities/OrderRequestReceipt" },
+      "description": "Non-PII sanitized customer receipt summaries keyed by requestCode."
+    },
+    "/collections/{collectionId}": {
+      "schema": { "$ref": "#/entities/EditorialCollection" },
+      "description": "Single-level seasonal and special editorial collections."
+    },
+    "/accessories/{accessoryId}": {
+      "schema": { "$ref": "#/entities/AccessoryItem" },
+      "description": "Extra party accessories across 5 accessory categories."
+    },
+    "/pricingConfig/{docId}": {
+      "schema": { "$ref": "#/entities/PricingConfig" },
+      "description": "Central Admin product configuration and included accessory kits."
+    },
+    "/siteContent/{sectionId}": {
+      "schema": { "$ref": "#/entities/SiteContent" },
+      "description": "Published website editorial content."
+    },
+    "/siteContentDrafts/{sectionId}": {
+      "schema": { "$ref": "#/entities/SiteContent" },
+      "description": "Draft website editorial content visible only to Central Admin."
+    },
+    "/mediaAssets/{assetId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "Uploaded and curated media assets."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit logs of admin and branch staff operations."
+    }
+  }
+}
