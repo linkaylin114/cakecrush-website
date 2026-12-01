@@ -57,9 +57,10 @@ export function HomePage() {
                 FRESHLY MADE, HAPPILY DELIVERED
               </p>
 
-              <h1 className="text-[2.75rem] sm:text-[3.75rem] lg:text-[4.35rem] font-extrabold tracking-[-0.03em] text-brand-blue leading-[0.98] text-balance">
-                Sweetness is{' '}
-                <span className="relative inline-block text-brand-pink italic font-bold">
+              <h1 className="text-[clamp(2.25rem,11vw,2.75rem)] sm:text-[3.75rem] lg:text-[4.35rem] font-extrabold tracking-[-0.03em] text-brand-blue leading-[0.98]">
+                {/* Two phrases that never split: "Sweetness is" / "on its way." */}
+                <span className="whitespace-nowrap">Sweetness is</span>{' '}
+                <span className="relative inline-block whitespace-nowrap text-brand-pink italic font-bold">
                   on its way.
                   {/* Subtle playful hand-drawn underline swoosh */}
                   <svg
