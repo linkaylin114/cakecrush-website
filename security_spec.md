@@ -1,8 +1,8 @@
 # Cake Crush Admin Portal v1.0 — Security & RBAC Specification
 
 ## 1. Roles & Identity
-- **Sign-in**: username + password (Firebase Auth Email/Password). A username `x` is stored as `x@cakecrush.local`. Staff logins are created by a Central Admin from the admin portal; staff pick their working branch on the login screen and must be assigned to it.
-- **Bootstrap Central Admin**: `admin@cakecrush.local` signed in with the `password` provider. Create this user in Firebase Console before deploying the rules so nobody can register it first.
+- **Sign-in**: username + password (Firebase Auth Email/Password) or Google. A username `x` is stored as `x@cakecrush.local`. Staff logins are created by a Central Admin from the admin portal; staff pick their working branch on the login screen and must be assigned to it.
+- **Bootstrap Central Admin**: `admin@cakecrush.local` signed in with the `password` provider, or `linkaylin411@gmail.com` via Google (`email_verified == true`). Create the `admin` user in Firebase Console before deploying the rules so nobody can register it first.
 - **Staff Roles** (stored in `/staffAccounts/{uid}`):
   - `central_admin`: Full read/write across all operational collections, product master, pricing config, tags, collections, accessories, website content/drafts, media, branches, staff accounts/invites, all order/event requests, and audit logs.
   - `branch_manager`: Read active staff profile; manage `branchInventory` for assigned `branchIds`; create/read `inventoryLogs` for assigned `branchIds`; read/update `orderRequests` assigned to their `branchIds` or unassigned (`assignedBranchId == ''`), including status updates, branch assignment, and final sales quotes. Blocked from editing products, pricingConfig, tags, collections, accessories, siteContent, branches, or staffAccounts.

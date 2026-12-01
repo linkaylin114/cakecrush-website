@@ -13,6 +13,7 @@ import {
   deleteStaffInviteByAdmin,
   saveBranchDoc,
   saveStaffAccountByAdmin,
+  saveStaffInviteByAdmin,
   slugifyId,
 } from '../../services/firestoreSync';
 import {
@@ -40,7 +41,9 @@ export function AdminUsersBranchesView({
 }: AdminUsersBranchesViewProps) {
   const [subTab, setSubTab] = useState<'staff' | 'branches' | 'audit'>('staff');
 
-  // New staff account form
+  // New staff account form: username/password login or Google email invite
+  const [accountType, setAccountType] = useState<'password' | 'google'>('password');
+  const [inviteEmail, setInviteEmail] = useState('');
   const [newUsername, setNewUsername] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [inviteName, setInviteName] = useState('');
@@ -64,8 +67,46 @@ export function AdminUsersBranchesView({
     );
   };
 
+  const handleCreateGoogleInvite = async () => {
+    const cleanEmail = inviteEmail.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      onToast('Vui lòng nhập email Google hợp lệ.', 'error');
+      return;
+    }
+    if (inviteRole !== 'central_admin' && inviteBranches.length === 0) {
+      onToast('Vui lòng chọn ít nhất 1 chi nhánh cho vai trò chi nhánh.', 'error');
+      return;
+    }
+    setSaving(true);
+    try {
+      await saveStaffInviteByAdmin(staff, {
+        email: cleanEmail,
+        displayName: inviteName.trim() || cleanEmail.split('@')[0],
+        role: inviteRole,
+        branchIds:
+          inviteRole === 'central_admin' ? branches.map((b) => b.id) : inviteBranches,
+        active: true,
+        createdAt: new Date().toISOString(),
+      });
+      setInviteEmail('');
+      setInviteName('');
+      onToast(
+        `Đã cấp quyền cho ${cleanEmail}. Nhân sự chọn chi nhánh rồi bấm "Đăng nhập bằng Google" tại /admin để kích hoạt.`,
+        'success'
+      );
+    } catch {
+      onToast('Không thể cấp quyền cho email Google này.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleCreateAccount = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (accountType === 'google') {
+      await handleCreateGoogleInvite();
+      return;
+    }
     const username = normalizeStaffUsername(newUsername);
     if (!isValidStaffUsername(username)) {
       onToast(
@@ -248,7 +289,41 @@ export function AdminUsersBranchesView({
               <span>Tạo tài khoản nhân sự mới</span>
             </h2>
 
+            <div className="inline-flex rounded-xl border border-slate-200 bg-[#FAF8F5] p-1 font-bold">
+              {(
+                [
+                  ['password', 'Tài khoản mật khẩu'],
+                  ['google', 'Email Google'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setAccountType(key)}
+                  className={`px-3.5 py-1.5 rounded-lg transition-colors ${
+                    accountType === key ? 'bg-[#000F7F] text-white' : 'text-slate-600'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+              {accountType === 'google' ? (
+                <div className="md:col-span-2">
+                  <label className="block font-bold text-slate-600 mb-1">Email Google *</label>
+                  <input
+                    type="email"
+                    required
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    placeholder="nhanvien@gmail.com"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                  />
+                </div>
+              ) : (
+              <>
               <div>
                 <label className="block font-bold text-slate-600 mb-1">Tên đăng nhập *</label>
                 <input
@@ -276,6 +351,8 @@ export function AdminUsersBranchesView({
                   className="w-full rounded-xl border border-slate-200 px-3 py-2"
                 />
               </div>
+              </>
+              )}
               <div>
                 <label className="block font-bold text-slate-600 mb-1">Tên hiển thị</label>
                 <input
@@ -334,7 +411,7 @@ export function AdminUsersBranchesView({
                 className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#000F7F] text-white font-bold hover:bg-[#F0547A]"
               >
                 <Plus className="w-4 h-4" />
-                <span>Tạo tài khoản</span>
+                <span>{accountType === 'google' ? 'Cấp quyền email Google' : 'Tạo tài khoản'}</span>
               </button>
             </div>
           </form>

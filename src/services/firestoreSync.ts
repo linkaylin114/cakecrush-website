@@ -17,6 +17,7 @@ import {
 } from 'firebase/firestore';
 import {
   BOOTSTRAP_ADMIN_EMAIL,
+  BOOTSTRAP_GOOGLE_ADMIN_EMAIL,
   createStaffLogin,
   db,
   formatFirestoreError,
@@ -578,8 +579,12 @@ export async function resolveOrClaimStaffAccount(user: User): Promise<{
       return { account: existing, status: 'authorized' };
     }
 
-    // Bootstrap Central Admin claim (the "admin" username/password login)
-    if (email === BOOTSTRAP_ADMIN_EMAIL.toLowerCase() && isPasswordLogin) {
+    // Bootstrap Central Admin claim: the "admin" username/password login,
+    // or the owner's verified Google account.
+    const isBootstrapAdmin =
+      (email === BOOTSTRAP_ADMIN_EMAIL.toLowerCase() && isPasswordLogin) ||
+      (email === BOOTSTRAP_GOOGLE_ADMIN_EMAIL.toLowerCase() && user.emailVerified);
+    if (isBootstrapAdmin) {
       const bootstrapAccount: StaffAccount = {
         uid,
         email,

@@ -1,5 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithEmailAndPassword, signOut, User } from 'firebase/auth';
+import {
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  User,
+} from 'firebase/auth';
 import {
   Cake,
   CalendarHeart,
@@ -18,7 +24,7 @@ import {
   Tag,
   X,
 } from 'lucide-react';
-import { auth, normalizeStaffUsername, staffUsernameToEmail } from '../firebase';
+import { auth, googleProvider, normalizeStaffUsername, staffUsernameToEmail } from '../firebase';
 import { useApp } from '../context/AppContext';
 import {
   AuditLogRecord,
@@ -246,6 +252,27 @@ export function AdminPage() {
     }
   };
 
+  const handleSignInGoogle = async (branchId: string) => {
+    setSigningIn(true);
+    setAuthError(null);
+    pendingBranchRef.current = branchId;
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      pendingBranchRef.current = null;
+      const code = (err as { code?: string })?.code || '';
+      setAuthError(
+        code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request'
+          ? 'Bạn đã đóng cửa sổ đăng nhập Google.'
+          : code === 'auth/unauthorized-domain'
+            ? 'Tên miền này chưa được thêm vào Authorized domains trong Firebase Authentication.'
+            : 'Không thể đăng nhập Google. Vui lòng thử lại.'
+      );
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
   const handleSignOut = async () => {
     if (firebaseUser) localStorage.removeItem(`cc_admin_branch:${firebaseUser.uid}`);
     setSessionBranchId(null);
@@ -291,6 +318,7 @@ export function AdminPage() {
         errorMessage={authError}
         branches={branches}
         onSignIn={handleSignIn}
+        onSignInGoogle={handleSignInGoogle}
         onSignOut={handleSignOut}
         onBackToSite={() => navigate('/')}
       />

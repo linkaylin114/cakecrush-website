@@ -39,13 +39,15 @@ service cloud.firestore {
       return val is string && val.size() <= maxLen;
     }
 
-    // The root "admin" username/password login (admin@cakecrush.local).
-    // Create it in Firebase Console before deploying so nobody can register it first.
+    // Root Central Admin: the "admin" username/password login (admin@cakecrush.local,
+    // create it in Firebase Console before deploying so nobody can register it first)
+    // or the owner's verified Google account.
     function isBootstrapCentralAdmin() {
-      return isAuthenticated()
-        && request.auth.token.email is string
-        && request.auth.token.email.lower() == 'admin@cakecrush.local'
-        && request.auth.token.firebase.sign_in_provider == 'password';
+      return (isAuthenticated()
+          && request.auth.token.email is string
+          && request.auth.token.email.lower() == 'admin@cakecrush.local'
+          && request.auth.token.firebase.sign_in_provider == 'password')
+        || (isVerifiedEmail() && request.auth.token.email.lower() == 'linkaylin411@gmail.com');
     }
 
     function staffDocExists() {

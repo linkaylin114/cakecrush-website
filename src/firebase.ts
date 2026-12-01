@@ -2,6 +2,7 @@ import { initializeApp } from 'firebase/app';
 import {
   createUserWithEmailAndPassword,
   getAuth,
+  GoogleAuthProvider,
   initializeAuth,
   inMemoryPersistence,
   signOut,
@@ -17,6 +18,8 @@ import firebaseConfig from '../firebase-applet-config.json';
 export const STAFF_LOGIN_DOMAIN = 'cakecrush.local';
 export const BOOTSTRAP_ADMIN_USERNAME = 'admin';
 export const BOOTSTRAP_ADMIN_EMAIL = `${BOOTSTRAP_ADMIN_USERNAME}@${STAFF_LOGIN_DOMAIN}`;
+/** Root Central Admin when signing in with Google (verified Gmail). */
+export const BOOTSTRAP_GOOGLE_ADMIN_EMAIL = 'linkaylin411@gmail.com';
 
 export function normalizeStaffUsername(raw: string): string {
   return raw.trim().toLowerCase();
@@ -41,6 +44,8 @@ const app = initializeApp(firebaseConfig);
 
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 // A second, in-memory Auth instance lets a Central Admin create staff logins
 // without replacing their own signed-in session.
