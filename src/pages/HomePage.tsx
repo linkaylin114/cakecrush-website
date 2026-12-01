@@ -914,7 +914,7 @@ export function HomePage() {
       <JoinCrushClubSection />
 
       {/* Smooth Organic Wave Divider from Join the Crush Club (Pink Gingham) into Our Stores (Dark Imperial Blue) */}
-      <div className="bg-crush-gingham" aria-hidden="true">
+      <div className="relative -mt-10 sm:-mt-16" aria-hidden="true">
         <svg
           viewBox="0 0 1440 72"
           fill="none"
