@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import {
   AlertCircle,
   Check,
@@ -7,9 +7,8 @@ import {
   Copy,
   MessageCircle,
   RefreshCw,
-  Send,
+  Share2,
   Sparkles,
-  X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { formatVnd } from '../services/pricingAdapter';
@@ -20,6 +19,7 @@ import {
   REVIEW_STATUS_META,
 } from '../services/requestStore';
 import { fetchSanitizedReceiptWithStatus } from '../services/firestoreSync';
+import { buildOrderSummaryMessage, buildShopChatLink } from '../services/orderSummaryMessage';
 import { SanitizedOrderReceipt } from '../types/admin';
 import {
   EDITORIAL_EASE,
@@ -35,8 +35,8 @@ interface RequestReceiptPageProps {
 const NEXT_STEPS = [
   {
     num: '01',
-    title: 'Mở chat & gửi mã',
-    desc: 'Bấm nút Mở chat hoặc dán mã CC-... vào Zalo / Messenger / Instagram.',
+    title: 'Gửi tin nhắn tổng hợp cho tiệm',
+    desc: 'Bấm Mở chat (tin nhắn tự được sao chép) rồi dán vào Zalo / Messenger / Instagram của Cake Crush.',
   },
   {
     num: '02',
@@ -51,7 +51,7 @@ const NEXT_STEPS = [
 ];
 
 export function RequestReceiptPage({ orderCode }: RequestReceiptPageProps) {
-  const { getRequestByCode, updateRequestHandoff, navigate, showToast } = useApp();
+  const { getRequestByCode, updateRequestHandoff, navigate, showToast, branches, socialSettings } = useApp();
   const localRequest = getRequestByCode(orderCode);
   const hasLocalRequest = Boolean(localRequest);
   const [remoteReceipt, setRemoteReceipt] = useState<SanitizedOrderReceipt | null>(null);
@@ -125,7 +125,7 @@ export function RequestReceiptPage({ orderCode }: RequestReceiptPageProps) {
       : undefined;
 
   const [copiedCode, setCopiedCode] = useState(false);
-  const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
+  const [copiedSummary, setCopiedSummary] = useState(false);
 
   if (loadingRemote && !request) {
     return (
@@ -241,53 +241,73 @@ export function RequestReceiptPage({ orderCode }: RequestReceiptPageProps) {
     window.setTimeout(() => setCopiedCode(false), 2200);
   };
 
-  const handleCopyChatMessage = async () => {
+  const assignedBranchId = 'assignedBranchId' in request ? request.assignedBranchId : '';
+  const activeBranches = branches.filter((b) => b.active);
+  const shopBranch =
+    activeBranches.find((b) => b.id === assignedBranchId) ||
+    activeBranches.find(
+      (b) =>
+        !!request.fulfillment.branch &&
+        (request.fulfillment.branch.includes(b.address) || request.fulfillment.branch.includes(b.shortName))
+    ) ||
+    activeBranches[0];
+  const chatLink = buildShopChatLink(request.contactChannel, {
+    zaloPhone: shopBranch?.phone,
+    facebookUrl: socialSettings.facebookUrl || 'https://www.facebook.com/cakecrush47',
+  });
+  const receiptUrl = `${window.location.origin}/yeu-cau/${encodeURIComponent(request.requestCode)}`;
+  const summaryMessage = buildOrderSummaryMessage(request, receiptUrl);
+  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+  const copySummary = async (): Promise<boolean> => {
     try {
-      await navigator.clipboard.writeText(request.handoff.messagePreview);
+      await navigator.clipboard.writeText(summaryMessage);
+      return true;
     } catch {
-      // Ignore clipboard restriction
+      return false;
     }
-    showToast('Đã sao chép tin nhắn mẫu để dán vào chat.', 'success');
   };
 
-  const handleConfirmChatSend = () => {
-    const nowIso = new Date().toISOString();
+  const handleCopySummary = async () => {
+    if (await copySummary()) {
+      setCopiedSummary(true);
+      showToast('Đã sao chép tin nhắn tổng hợp đơn — dán vào chat với Cake Crush nhé.', 'success');
+      window.setTimeout(() => setCopiedSummary(false), 2200);
+    } else {
+      showToast('Trình duyệt chặn sao chép — hãy bôi đen tin nhắn bên dưới để sao chép.', 'error');
+    }
+  };
+
+  const handleShareSummary = async () => {
+    try {
+      await navigator.share({ title: `Yêu cầu đặt bánh ${request.requestCode}`, text: summaryMessage });
+    } catch {
+      // User closed the share sheet.
+    }
+  };
+
+  const handleOpenChat = async () => {
+    // Start the copy and open the chat inside the same click: awaiting first
+    // would lose the user gesture and mobile Safari would block the new tab.
+    const copyPromise = copySummary();
+    if (chatLink) window.open(chatLink, '_blank', 'noopener,noreferrer');
+    const copied = await copyPromise;
     updateRequestHandoff(request.requestCode, 'chat_handoff_sent', undefined, request.handoff);
-    setRemoteReceipt((prev) =>
-      prev
-        ? {
-            ...prev,
-            handoff: {
-              ...prev.handoff,
-              handoffStatus: 'chat_handoff_sent',
-              lastAttemptAt: nowIso,
-              error: undefined,
-            },
-          }
-        : prev
-    );
-    showToast('Đã chuyển mã yêu cầu sang kênh chat (Demo).', 'success');
-  };
-
-  const handleSimulateChatFailure = () => {
-    const nowIso = new Date().toISOString();
-    const errMsg = 'Không mở được ứng dụng chat (mô phỏng lỗi chuyển hướng).';
-    updateRequestHandoff(request.requestCode, 'chat_handoff_failed', errMsg, request.handoff);
-    setRemoteReceipt((prev) =>
-      prev
-        ? {
-            ...prev,
-            handoff: {
-              ...prev.handoff,
-              handoffStatus: 'chat_handoff_failed',
-              lastAttemptAt: nowIso,
-              error: errMsg,
-            },
-          }
-        : prev
-    );
-    setChatDrawerOpen(false);
-    showToast('Đã mô phỏng lỗi mở chat — hồ sơ yêu cầu vẫn được lưu an toàn.', 'error');
+    if (chatLink) {
+      showToast(
+        copied
+          ? 'Đã sao chép tin nhắn tổng hợp — dán vào khung chat vừa mở là xong.'
+          : 'Đã mở chat — hãy sao chép tin nhắn tổng hợp bên dưới để gửi cho tiệm.',
+        'success'
+      );
+    } else {
+      showToast(
+        copied
+          ? `Đã sao chép tin nhắn tổng hợp — mở ${CONTACT_CHANNEL_LABELS[request.contactChannel]} và gửi cho Cake Crush nhé.`
+          : 'Hãy sao chép tin nhắn tổng hợp bên dưới để gửi cho Cake Crush.',
+        copied ? 'success' : 'error'
+      );
+    }
   };
 
   return (
@@ -368,7 +388,7 @@ export function RequestReceiptPage({ orderCode }: RequestReceiptPageProps) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setChatDrawerOpen(true)}
+                  onClick={handleOpenChat}
                   className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-brand-blue text-white text-xs font-bold hover:bg-brand-pink transition-colors"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -382,7 +402,7 @@ export function RequestReceiptPage({ orderCode }: RequestReceiptPageProps) {
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.97 }}
-                onClick={() => setChatDrawerOpen(true)}
+                onClick={handleOpenChat}
                 className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-7 py-4 rounded-full bg-brand-blue text-white text-sm font-extrabold hover:bg-brand-pink transition-colors shadow-sm"
               >
                 <MessageCircle className="w-4 h-4 text-brand-lime" />
@@ -402,6 +422,50 @@ export function RequestReceiptPage({ orderCode }: RequestReceiptPageProps) {
                 {copiedCode ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                 <span>{copiedCode ? 'Đã sao chép mã!' : 'Sao chép mã yêu cầu'}</span>
               </motion.button>
+            </div>
+
+            {/* Full order summary the customer can copy / share to the shop */}
+            <div className="rounded-[2rem] border border-brand-blue/12 bg-brand-cream/60 p-5 sm:p-6 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-extrabold text-brand-blue">Tin nhắn tổng hợp đơn</h2>
+                  <p className="text-xs text-text-muted mt-0.5">
+                    Gửi tin nhắn này cho Cake Crush để tiệm tìm và xác nhận đơn nhanh nhất.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopySummary}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-bold transition-colors ${
+                      copiedSummary
+                        ? 'bg-brand-lime text-brand-blue'
+                        : 'bg-brand-pink text-white hover:bg-brand-blue'
+                    }`}
+                  >
+                    {copiedSummary ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedSummary ? 'Đã sao chép!' : 'Sao chép tin nhắn'}</span>
+                  </button>
+                  {canShare && (
+                    <button
+                      type="button"
+                      onClick={handleShareSummary}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-brand-blue/25 bg-white text-brand-blue text-xs font-bold hover:border-brand-blue transition-colors"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>Chia sẻ</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+              <pre className="whitespace-pre-wrap break-words font-sans text-xs sm:text-[13px] text-text-body bg-white border border-brand-blue/10 rounded-2xl p-4 leading-relaxed max-h-80 overflow-y-auto select-all">
+                {summaryMessage}
+              </pre>
+              {request.items.some((item) => item.config.referenceImageUrl) && (
+                <p className="text-[11px] text-text-muted">
+                  Ảnh tham khảo không đi kèm tin nhắn chữ — bạn nhớ gửi thêm ảnh trong khung chat nhé.
+                </p>
+              )}
             </div>
           </motion.section>
 
@@ -590,101 +654,6 @@ export function RequestReceiptPage({ orderCode }: RequestReceiptPageProps) {
       </section>
 
       <WaveDivider topBgClass="bg-brand-cream" fillColor="#FFE6EC" />
-
-      {/* Animated Chat Handoff Modal */}
-      <AnimatePresence>
-        {chatDrawerOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-50 bg-brand-blue/45 backdrop-blur-[3px] flex items-center justify-center p-4"
-            onClick={() => setChatDrawerOpen(false)}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Chuyển sang chat với Cake Crush"
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 16 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 12 }}
-              transition={{ duration: 0.25, ease: EDITORIAL_EASE }}
-              className="w-full max-w-lg rounded-[2rem] bg-white border border-brand-blue/15 shadow-2xl overflow-hidden"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="px-6 py-5 bg-brand-blue text-white flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-base font-extrabold text-white">
-                    Chat với {CONTACT_CHANNEL_LABELS[request.contactChannel]}
-                  </h2>
-                  <p className="text-xs text-white/75 mt-0.5">
-                    Chuyển tiếp mã yêu cầu {request.requestCode} an toàn tới tư vấn viên
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setChatDrawerOpen(false)}
-                  className="p-2 rounded-full text-white/80 hover:bg-white/15 transition-colors"
-                  aria-label="Đóng khung chat"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="p-6 space-y-4">
-                <p className="text-xs text-text-muted leading-relaxed">
-                  Tin nhắn dựng sẵn chỉ chứa mã yêu cầu và tóm tắt bánh (không đưa số điện thoại đầy đủ hay địa chỉ nhà vào liên kết chat):
-                </p>
-
-                <pre className="whitespace-pre-wrap font-sans text-xs text-text-body bg-brand-cream border border-brand-blue/10 rounded-2xl p-4 leading-relaxed">
-                  {request.handoff.messagePreview}
-                </pre>
-
-                {request.handoff.handoffStatus === 'chat_handoff_sent' && (
-                  <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs text-emerald-900 space-y-1">
-                    <p className="font-bold">Cake Crush (Phản hồi tự động demo):</p>
-                    <p>
-                      Cảm ơn bạn đã gửi mã {request.requestCode}! Sale Cake Crush đang kiểm tra cấu hình bánh và lịch bếp, sẽ phản hồi xác nhận giá cuối ngay trong ít phút.
-                    </p>
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center gap-2.5 pt-2">
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.97 }}
-                    onClick={handleConfirmChatSend}
-                    className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-full bg-brand-blue text-white text-sm font-bold hover:bg-brand-pink transition-colors"
-                  >
-                    <Send className="w-4 h-4 text-brand-lime" />
-                    <span>Gửi tin nhắn sang chat (Demo)</span>
-                  </motion.button>
-                  <button
-                    type="button"
-                    onClick={handleCopyChatMessage}
-                    className="px-4 py-3.5 rounded-full border border-brand-blue/20 text-brand-blue text-xs font-bold hover:border-brand-blue transition-colors"
-                  >
-                    Sao chép nội dung
-                  </button>
-                </div>
-
-                {request.handoff.handoffStatus !== 'chat_handoff_failed' && (
-                  <div className="pt-2 border-t border-brand-blue/10 text-center">
-                    <button
-                      type="button"
-                      onClick={handleSimulateChatFailure}
-                      className="text-[11px] text-text-muted hover:text-brand-pink underline"
-                    >
-                      Gặp sự cố khi mở ứng dụng chat? Xem phương án giữ mã an toàn
-                    </button>
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

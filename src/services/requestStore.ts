@@ -94,7 +94,7 @@ export const REVIEW_STATUS_META: Record<
 export const HANDOFF_STATUS_LABELS: Record<HandoffStatus, string> = {
   request_saved: 'Đã lưu hồ sơ (chưa mở chat)',
   chat_handoff_pending: 'Sẵn sàng chuyển sang chat',
-  chat_handoff_sent: 'Đã chuyển sang chat thành công (Demo)',
+  chat_handoff_sent: 'Đã mở chat với Cake Crush',
   chat_handoff_failed: 'Chuyển sang chat thất bại — Hồ sơ vẫn được lưu',
 };
 
