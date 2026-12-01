@@ -908,8 +908,13 @@ export function HomePage() {
          ===================================================================== */}
       <CakeEventsSection />
 
-      {/* Smooth Organic Wave Divider from Cake Events (Warm Cream) into Our Stores (Dark Imperial Blue) */}
-      <div className="bg-brand-cream" aria-hidden="true">
+      {/* =====================================================================
+          7. JOIN THE CRUSH CLUB — Nectar-Inspired Pink Gingham Social Section
+         ===================================================================== */}
+      <JoinCrushClubSection />
+
+      {/* Smooth Organic Wave Divider from Join the Crush Club (Pink Gingham) into Our Stores (Dark Imperial Blue) */}
+      <div className="bg-crush-gingham" aria-hidden="true">
         <svg
           viewBox="0 0 1440 72"
           fill="none"
@@ -987,11 +992,6 @@ export function HomePage() {
           </div>
         </div>
       </section>
-
-      {/* =====================================================================
-          7. JOIN THE CRUSH CLUB — Nectar-Inspired Pink Gingham Social Section
-         ===================================================================== */}
-      <JoinCrushClubSection />
     </div>
   );
 }
