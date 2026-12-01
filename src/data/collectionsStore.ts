@@ -148,6 +148,9 @@ export const CAKE_CRUSH_MEDIA_PRESETS: MediaPreset[] = [
 export const DEFAULT_SOCIAL_SETTINGS: SiteSocialSettings = {
   facebookUrl: 'https://www.facebook.com/cakecrush47',
   facebookHandle: 'Cake Crush Đà Nẵng',
+  zaloUrl: 'https://zalo.me/0906440597',
+  messengerUrl: 'https://www.facebook.com/profile.php?id=61594861432307',
+  instagramUrl: '',
   clubEyebrow: 'STAY SWEET, STAY CONNECTED',
   clubHeadline: 'Join the Crush Club!',
   clubDescription:

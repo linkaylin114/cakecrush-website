@@ -390,6 +390,14 @@ export const DEFAULT_PRICING_CONFIG: PricingConfigDocument = {
   updatedAt: new Date().toISOString(),
 };
 
+/** Fill social/chat fields added after a siteContent doc was first written. */
+function withSocialDefaults(content: SiteContentDocument): SiteContentDocument {
+  return {
+    ...content,
+    socialSettings: { ...DEFAULT_SOCIAL_SETTINGS, ...(content.socialSettings || {}) },
+  };
+}
+
 export const DEFAULT_SITE_CONTENT: SiteContentDocument = {
   id: 'main',
   hero: {
@@ -2152,7 +2160,7 @@ export function subscribePublicCatalog(callbacks: {
       doc(db, 'siteContent', 'main'),
       (snap) => {
         if (snap.exists()) {
-          callbacks.onSiteContent(snap.data() as SiteContentDocument);
+          callbacks.onSiteContent(withSocialDefaults(snap.data() as SiteContentDocument));
         }
       },
       (err) => console.warn('siteContent listener:', formatFirestoreError(err, OperationType.GET, 'siteContent/main'))
@@ -2303,7 +2311,7 @@ export function subscribeStaffOperationalData(
           doc(db, 'siteContentDrafts', 'main'),
           (snap) => {
             if (snap.exists()) {
-              callbacks.onSiteContentDraft?.(snap.data() as SiteContentDocument);
+              callbacks.onSiteContentDraft?.(withSocialDefaults(snap.data() as SiteContentDocument));
             }
           },
           (err) => console.warn('siteContentDrafts listener:', formatFirestoreError(err, OperationType.GET, 'siteContentDrafts/main'))

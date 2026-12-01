@@ -348,6 +348,38 @@ export function AdminContentView({
           </div>
 
           <div className="bg-white border border-slate-200/90 rounded-2xl p-5 space-y-3.5">
+            <div>
+              <h2 className="text-sm font-extrabold text-[#000F7F]">Kênh chat nhận đơn</h2>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Nút "Mở chat với Cake Crush" sau khi khách gửi đơn sẽ mở link theo kênh khách chọn. Để trống kênh nào thì khách chỉ sao chép tin nhắn.
+              </p>
+            </div>
+            {(
+              [
+                ['zaloUrl', 'Link Zalo', 'https://zalo.me/09xxxxxxxx'],
+                ['messengerUrl', 'Link Facebook / Messenger', 'https://www.facebook.com/... hoặc https://m.me/...'],
+                ['instagramUrl', 'Link Instagram', 'https://www.instagram.com/tentaikhoan'],
+              ] as const
+            ).map(([key, label, placeholder]) => (
+              <div key={key}>
+                <label className="block font-bold text-slate-600 mb-1">{label}</label>
+                <input
+                  type="url"
+                  value={draft.socialSettings[key] || ''}
+                  placeholder={placeholder}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      socialSettings: { ...draft.socialSettings, [key]: e.target.value },
+                    })
+                  }
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs"
+                />
+              </div>
+            ))}
+          </div>
+
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 space-y-3.5">
             <h2 className="text-sm font-extrabold text-[#000F7F]">
               Join the Crush Club & Link Facebook
             </h2>

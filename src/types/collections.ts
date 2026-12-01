@@ -83,6 +83,10 @@ export interface MomentPhotoItem {
 export interface SiteSocialSettings {
   facebookUrl: string;
   facebookHandle: string;
+  /** Chat channels the order receipt "Mở chat" button opens. Empty = not offered. */
+  zaloUrl: string;
+  messengerUrl: string;
+  instagramUrl: string;
   clubEyebrow: string;
   clubHeadline: string;
   clubDescription: string;

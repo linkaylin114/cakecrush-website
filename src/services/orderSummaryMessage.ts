@@ -116,15 +116,38 @@ export function buildOrderSummaryMessage(r: OrderSummarySource, receiptUrl?: str
  */
 export function buildShopChatLink(
   channel: ContactChannel,
-  opts: { zaloPhone?: string; facebookUrl?: string }
+  opts: {
+    zaloUrl?: string;
+    zaloPhone?: string;
+    messengerUrl?: string;
+    facebookUrl?: string;
+    instagramUrl?: string;
+  }
 ): string | null {
+  const withScheme = (raw: string) => (/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+
   if (channel === 'zalo') {
-    const digits = (opts.zaloPhone || '').replace(/\D/g, '');
-    return digits.length >= 9 ? `https://zalo.me/${digits}` : null;
+    const raw = (opts.zaloUrl || '').trim();
+    if (raw) {
+      const digits = raw.replace(/\D/g, '');
+      return /^[\d\s.+-]+$/.test(raw) && digits.length >= 9 ? `https://zalo.me/${digits}` : withScheme(raw);
+    }
+    const phone = (opts.zaloPhone || '').replace(/\D/g, '');
+    return phone.length >= 9 ? `https://zalo.me/${phone}` : null;
   }
+
   if (channel === 'messenger') {
-    const m = /facebook\.com\/(?:profile\.php\?id=)?([A-Za-z0-9.\-_]+)/i.exec(opts.facebookUrl || '');
-    return m ? `https://m.me/${m[1]}` : null;
+    const raw = (opts.messengerUrl || opts.facebookUrl || '').trim();
+    if (!raw) return null;
+    if (/(m\.me|messenger\.com)\//i.test(raw)) return withScheme(raw);
+    // A Facebook page link opens Messenger via m.me/<page id or username>.
+    const m = /facebook\.com\/(?:profile\.php\?id=)?([A-Za-z0-9.\-_]+)/i.exec(raw);
+    return m ? `https://m.me/${m[1]}` : withScheme(raw);
   }
-  return null;
+
+  const raw = (opts.instagramUrl || '').trim();
+  if (!raw) return null;
+  // instagram.com/<user> -> ig.me/m/<user> opens the Direct chat.
+  const m = /instagram\.com\/([A-Za-z0-9._]+)/i.exec(raw);
+  return m ? `https://ig.me/m/${m[1]}` : withScheme(raw);
 }

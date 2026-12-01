@@ -252,8 +252,11 @@ export function RequestReceiptPage({ orderCode }: RequestReceiptPageProps) {
     ) ||
     activeBranches[0];
   const chatLink = buildShopChatLink(request.contactChannel, {
+    zaloUrl: socialSettings.zaloUrl,
     zaloPhone: shopBranch?.phone,
-    facebookUrl: socialSettings.facebookUrl || 'https://www.facebook.com/cakecrush47',
+    messengerUrl: socialSettings.messengerUrl,
+    facebookUrl: socialSettings.facebookUrl,
+    instagramUrl: socialSettings.instagramUrl,
   });
   const receiptUrl = `${window.location.origin}/yeu-cau/${encodeURIComponent(request.requestCode)}`;
   const summaryMessage = buildOrderSummaryMessage(request, receiptUrl);
