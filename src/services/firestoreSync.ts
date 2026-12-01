@@ -17,10 +17,14 @@ import {
 } from 'firebase/firestore';
 import {
   BOOTSTRAP_ADMIN_EMAIL,
+  createStaffLogin,
   db,
   formatFirestoreError,
   handleFirestoreError,
+  normalizeStaffUsername,
   OperationType,
+  staffEmailToUsername,
+  staffUsernameToEmail,
 } from '../firebase';
 import {
   AccessoryMasterItem,
@@ -559,7 +563,8 @@ export async function resolveOrClaimStaffAccount(user: User): Promise<{
 }> {
   const uid = user.uid;
   const email = (user.email || '').toLowerCase();
-  const displayName = user.displayName || email.split('@')[0] || 'Cake Crush Staff';
+  const displayName = user.displayName || staffEmailToUsername(email) || 'Cake Crush Staff';
+  const isPasswordLogin = user.providerData.some((p) => p.providerId === 'password');
   const now = new Date().toISOString();
 
   const staffRef = doc(db, 'staffAccounts', uid);
@@ -573,8 +578,8 @@ export async function resolveOrClaimStaffAccount(user: User): Promise<{
       return { account: existing, status: 'authorized' };
     }
 
-    // Bootstrap Central Admin claim
-    if (email === BOOTSTRAP_ADMIN_EMAIL.toLowerCase() && user.emailVerified) {
+    // Bootstrap Central Admin claim (the "admin" username/password login)
+    if (email === BOOTSTRAP_ADMIN_EMAIL.toLowerCase() && isPasswordLogin) {
       const bootstrapAccount: StaffAccount = {
         uid,
         email,
@@ -1940,6 +1945,48 @@ export async function saveStaffAccountByAdmin(
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `staffAccounts/${account.uid}`);
   }
+}
+
+/**
+ * Central Admin creates a username/password staff login plus its RBAC
+ * document in one step. The login is created first so the username is taken
+ * before the staff record grants it any access.
+ */
+export async function createStaffAccountByAdmin(
+  admin: StaffAccount,
+  input: {
+    username: string;
+    password: string;
+    displayName: string;
+    role: StaffAccount['role'];
+    branchIds: string[];
+  }
+): Promise<StaffAccount> {
+  const username = normalizeStaffUsername(input.username);
+  const uid = await createStaffLogin(username, input.password);
+  const now = new Date().toISOString();
+  const account: StaffAccount = {
+    uid,
+    email: staffUsernameToEmail(username),
+    displayName: input.displayName.trim() || username,
+    role: input.role,
+    branchIds: input.branchIds,
+    active: true,
+    createdAt: now,
+    updatedAt: now,
+  };
+  try {
+    await setDoc(doc(db, 'staffAccounts', uid), stripUndefined(account));
+    await writeAuditLog(admin, {
+      action: 'create_staff_account',
+      entityType: 'staff',
+      entityId: uid,
+      summary: `Tạo tài khoản ${username} (${account.role}, ${account.branchIds.length} chi nhánh)`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `staffAccounts/${uid}`);
+  }
+  return account;
 }
 
 export async function saveStaffInviteByAdmin(

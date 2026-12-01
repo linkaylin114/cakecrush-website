@@ -1,7 +1,8 @@
 # Cake Crush Admin Portal v1.0 — Security & RBAC Specification
 
 ## 1. Roles & Identity
-- **Bootstrap Central Admin**: `linkaylin411@gmail.com` (`request.auth.token.email_verified == true`).
+- **Sign-in**: username + password (Firebase Auth Email/Password). A username `x` is stored as `x@cakecrush.local`. Staff logins are created by a Central Admin from the admin portal; staff pick their working branch on the login screen and must be assigned to it.
+- **Bootstrap Central Admin**: `admin@cakecrush.local` signed in with the `password` provider. Create this user in Firebase Console before deploying the rules so nobody can register it first.
 - **Staff Roles** (stored in `/staffAccounts/{uid}`):
   - `central_admin`: Full read/write across all operational collections, product master, pricing config, tags, collections, accessories, website content/drafts, media, branches, staff accounts/invites, all order/event requests, and audit logs.
   - `branch_manager`: Read active staff profile; manage `branchInventory` for assigned `branchIds`; create/read `inventoryLogs` for assigned `branchIds`; read/update `orderRequests` assigned to their `branchIds` or unassigned (`assignedBranchId == ''`), including status updates, branch assignment, and final sales quotes. Blocked from editing products, pricingConfig, tags, collections, accessories, siteContent, branches, or staffAccounts.
@@ -20,4 +21,4 @@
 - Every collection enforces strict schema validation (`isValid*`), string length bounds, and non-negative numeric invariants (`onHandQty >= 0`, `reservedQty >= 0`, `priceVnd >= 0`).
 - Every update restricts mutable fields via `request.resource.data.diff(resource.data).affectedKeys().hasOnly([...])`.
 - `inventoryLogs` and `auditLogs` are append-only (`allow update, delete: if false`).
-- Self-privilege escalation is impossible: a user can only self-create `/staffAccounts/{uid}` if they are the verified bootstrap email OR they hold an active `/staffInvites/{email}` document whose `role` and `branchIds` match the created document exactly.
+- Self-privilege escalation is impossible: a user can only self-create `/staffAccounts/{uid}` if they are the bootstrap admin login OR they hold an active `/staffInvites/{email}` document whose `role` and `branchIds` match the created document exactly.

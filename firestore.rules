@@ -39,8 +39,13 @@ service cloud.firestore {
       return val is string && val.size() <= maxLen;
     }
 
+    // The root "admin" username/password login (admin@cakecrush.local).
+    // Create it in Firebase Console before deploying so nobody can register it first.
     function isBootstrapCentralAdmin() {
-      return isVerifiedEmail() && request.auth.token.email.lower() == 'linkaylin411@gmail.com';
+      return isAuthenticated()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'admin@cakecrush.local'
+        && request.auth.token.firebase.sign_in_provider == 'password';
     }
 
     function staffDocExists() {

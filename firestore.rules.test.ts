@@ -6,7 +6,7 @@
  *
  * 2. RBAC & Anti-Privilege Escalation (/staffAccounts/{uid}, /staffInvites/{inviteId}):
  *    - Anonymous user reading /staffAccounts -> DENIED.
- *    - Authenticated non-staff trying to self-assign role: 'central_admin' -> DENIED (unless verified bootstrap email or matching active invite).
+ *    - Authenticated non-staff trying to self-assign role: 'central_admin' -> DENIED (unless bootstrap admin login or matching active invite).
  *    - Branch staff trying to escalate own role or branchIds via update -> DENIED.
  *    - Branch staff listing /staffAccounts -> DENIED.
  *    - Central admin creating/updating staff invites and staff accounts -> ALLOWED.

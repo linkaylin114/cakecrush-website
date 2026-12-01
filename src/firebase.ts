@@ -1,16 +1,62 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  getAuth,
+  initializeAuth,
+  inMemoryPersistence,
+  signOut,
+} from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
-export const BOOTSTRAP_ADMIN_EMAIL = 'linkaylin411@gmail.com';
+/**
+ * Staff sign in with a username + password. Firebase Auth needs an email, so a
+ * username such as "admin" is stored as "admin@cakecrush.local". Nobody ever
+ * receives mail at this domain; it only namespaces internal staff logins.
+ */
+export const STAFF_LOGIN_DOMAIN = 'cakecrush.local';
+export const BOOTSTRAP_ADMIN_USERNAME = 'admin';
+export const BOOTSTRAP_ADMIN_EMAIL = `${BOOTSTRAP_ADMIN_USERNAME}@${STAFF_LOGIN_DOMAIN}`;
+
+export function normalizeStaffUsername(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+export function isValidStaffUsername(username: string): boolean {
+  return /^[a-z0-9][a-z0-9._-]{1,39}$/.test(username);
+}
+
+export function staffUsernameToEmail(raw: string): string {
+  const username = normalizeStaffUsername(raw);
+  return username.includes('@') ? username : `${username}@${STAFF_LOGIN_DOMAIN}`;
+}
+
+export function staffEmailToUsername(email: string): string {
+  const lower = (email || '').toLowerCase();
+  const suffix = `@${STAFF_LOGIN_DOMAIN}`;
+  return lower.endsWith(suffix) ? lower.slice(0, -suffix.length) : lower;
+}
 
 const app = initializeApp(firebaseConfig);
 
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+// A second, in-memory Auth instance lets a Central Admin create staff logins
+// without replacing their own signed-in session.
+const provisioningApp = initializeApp(firebaseConfig, 'staff-provisioning');
+const provisioningAuth = initializeAuth(provisioningApp, { persistence: inMemoryPersistence });
+
+export async function createStaffLogin(username: string, password: string): Promise<string> {
+  const credential = await createUserWithEmailAndPassword(
+    provisioningAuth,
+    staffUsernameToEmail(username),
+    password
+  );
+  const uid = credential.user.uid;
+  await signOut(provisioningAuth);
+  return uid;
+}
 
 export enum OperationType {
   CREATE = 'create',

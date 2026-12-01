@@ -9,12 +9,17 @@ import {
   StaffRole,
 } from '../../types/admin';
 import {
+  createStaffAccountByAdmin,
   deleteStaffInviteByAdmin,
   saveBranchDoc,
   saveStaffAccountByAdmin,
-  saveStaffInviteByAdmin,
   slugifyId,
 } from '../../services/firestoreSync';
+import {
+  isValidStaffUsername,
+  normalizeStaffUsername,
+  staffEmailToUsername,
+} from '../../firebase';
 
 interface AdminUsersBranchesViewProps {
   staff: StaffAccount;
@@ -35,8 +40,9 @@ export function AdminUsersBranchesView({
 }: AdminUsersBranchesViewProps) {
   const [subTab, setSubTab] = useState<'staff' | 'branches' | 'audit'>('staff');
 
-  // New Invite form
-  const [inviteEmail, setInviteEmail] = useState('');
+  // New staff account form
+  const [newUsername, setNewUsername] = useState('');
+  const [newPassword, setNewPassword] = useState('');
   const [inviteName, setInviteName] = useState('');
   const [inviteRole, setInviteRole] = useState<StaffRole>('branch_staff');
   const [inviteBranches, setInviteBranches] = useState<string[]>(
@@ -58,11 +64,18 @@ export function AdminUsersBranchesView({
     );
   };
 
-  const handleCreateInvite = async (e: React.FormEvent) => {
+  const handleCreateAccount = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanEmail = inviteEmail.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      onToast('Vui lòng nhập email Google hợp lệ.', 'error');
+    const username = normalizeStaffUsername(newUsername);
+    if (!isValidStaffUsername(username)) {
+      onToast(
+        'Tên đăng nhập 2–40 ký tự, chỉ gồm chữ thường không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang.',
+        'error'
+      );
+      return;
+    }
+    if (newPassword.length < 6) {
+      onToast('Mật khẩu cần tối thiểu 6 ký tự.', 'error');
       return;
     }
     if (inviteRole !== 'central_admin' && inviteBranches.length === 0) {
@@ -71,23 +84,33 @@ export function AdminUsersBranchesView({
     }
     setSaving(true);
     try {
-      await saveStaffInviteByAdmin(staff, {
-        email: cleanEmail,
-        displayName: inviteName.trim() || cleanEmail.split('@')[0],
+      await createStaffAccountByAdmin(staff, {
+        username,
+        password: newPassword,
+        displayName: inviteName,
         role: inviteRole,
         branchIds:
           inviteRole === 'central_admin' ? branches.map((b) => b.id) : inviteBranches,
-        active: true,
-        createdAt: new Date().toISOString(),
       });
-      setInviteEmail('');
+      setNewUsername('');
+      setNewPassword('');
       setInviteName('');
       onToast(
-        `Đã cấp quyền trước cho ${cleanEmail}. Nhân sự chỉ cần đăng nhập Google tại /admin để kích hoạt.`,
+        `Đã tạo tài khoản "${username}". Gửi tên đăng nhập và mật khẩu cho nhân sự để đăng nhập tại /admin.`,
         'success'
       );
-    } catch {
-      onToast('Không thể tạo lời mời phân quyền.', 'error');
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      onToast(
+        code === 'auth/email-already-in-use'
+          ? `Tên đăng nhập "${username}" đã tồn tại.`
+          : code === 'auth/weak-password'
+            ? 'Mật khẩu quá yếu, cần tối thiểu 6 ký tự.'
+            : code === 'auth/operation-not-allowed'
+              ? 'Chưa bật đăng nhập Email/Password trong Firebase Authentication.'
+              : 'Không thể tạo tài khoản nhân sự.',
+        'error'
+      );
     } finally {
       setSaving(false);
     }
@@ -217,23 +240,39 @@ export function AdminUsersBranchesView({
         <div className="space-y-5">
           {/* Invite Form */}
           <form
-            onSubmit={handleCreateInvite}
+            onSubmit={handleCreateAccount}
             className="bg-white border border-slate-200/90 rounded-2xl p-5 space-y-4 text-xs"
           >
             <h2 className="text-sm font-extrabold text-[#000F7F] flex items-center gap-2">
               <UserPlus className="w-4 h-4 text-[#F0547A]" />
-              <span>Cấp quyền nhân sự mới qua Email Google</span>
+              <span>Tạo tài khoản nhân sự mới</span>
             </h2>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
               <div>
-                <label className="block font-bold text-slate-600 mb-1">Email Google *</label>
+                <label className="block font-bold text-slate-600 mb-1">Tên đăng nhập *</label>
                 <input
-                  type="email"
+                  type="text"
                   required
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                  placeholder="nhanvien@gmail.com"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={newUsername}
+                  onChange={(e) => setNewUsername(e.target.value)}
+                  placeholder="VD: minhanh.nuithanh"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-600 mb-1">Mật khẩu *</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Tối thiểu 6 ký tự"
                   className="w-full rounded-xl border border-slate-200 px-3 py-2"
                 />
               </div>
@@ -295,7 +334,7 @@ export function AdminUsersBranchesView({
                 className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#000F7F] text-white font-bold hover:bg-[#F0547A]"
               >
                 <Plus className="w-4 h-4" />
-                <span>Lưu lời mời cấp quyền</span>
+                <span>Tạo tài khoản</span>
               </button>
             </div>
           </form>
@@ -357,7 +396,7 @@ export function AdminUsersBranchesView({
                         <p className="text-sm font-extrabold text-[#000F7F]">
                           {acc.displayName} {isSelf && '(Bạn)'}
                         </p>
-                        <p className="font-mono text-slate-500">{acc.email}</p>
+                        <p className="font-mono text-slate-500">{staffEmailToUsername(acc.email)}</p>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">

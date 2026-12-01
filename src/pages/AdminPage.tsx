@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut, User } from 'firebase/auth';
 import {
   Cake,
   CalendarHeart,
@@ -18,7 +18,7 @@ import {
   Tag,
   X,
 } from 'lucide-react';
-import { auth, googleProvider } from '../firebase';
+import { auth, normalizeStaffUsername, staffUsernameToEmail } from '../firebase';
 import { useApp } from '../context/AppContext';
 import {
   AuditLogRecord,
@@ -99,6 +99,9 @@ export function AdminPage() {
   const [authStatus, setAuthStatus] = useState<'signed_out' | 'authorized' | 'unauthorized' | 'inactive'>('signed_out');
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  // Branch picked on the login screen ('all' = whole system, Central Admin only)
+  const [sessionBranchId, setSessionBranchId] = useState<string | null>(null);
+  const pendingBranchRef = useRef<string | null>(null);
   const [seeding, setSeeding] = useState(false);
 
   const [activeTab, setActiveTab] = useState<AdminTabKey>(initialParams.tab);
@@ -126,7 +129,40 @@ export function AdminPage() {
       }
       setAuthLoading(true);
       const res = await resolveOrClaimStaffAccount(user);
-      setStaff(res.account);
+
+      if (res.status === 'authorized' && res.account) {
+        const branchStorageKey = `cc_admin_branch:${user.uid}`;
+        const account = res.account;
+        const isCentral = account.role === 'central_admin';
+        let branchId = pendingBranchRef.current ?? localStorage.getItem(branchStorageKey);
+        pendingBranchRef.current = null;
+        if (!branchId && !isCentral && account.branchIds.length === 1) {
+          branchId = account.branchIds[0];
+        }
+        if (!branchId && isCentral) branchId = 'all';
+
+        const allowed =
+          !!branchId && (isCentral || (branchId !== 'all' && account.branchIds.includes(branchId)));
+        if (!allowed) {
+          localStorage.removeItem(branchStorageKey);
+          setAuthError(
+            branchId
+              ? branchId === 'all'
+                ? 'Chỉ Central Admin mới được vào "Toàn hệ thống". Vui lòng chọn chi nhánh làm việc của bạn.'
+                : 'Tài khoản này không được phân quyền cho chi nhánh đã chọn. Vui lòng chọn đúng chi nhánh làm việc.'
+              : 'Vui lòng chọn chi nhánh làm việc và đăng nhập lại.'
+          );
+          await signOut(auth);
+          return;
+        }
+
+        localStorage.setItem(branchStorageKey, branchId as string);
+        setSessionBranchId(branchId);
+        // Branch staff only see the branch they signed into for this session.
+        setStaff(isCentral ? account : { ...account, branchIds: [branchId as string] });
+      } else {
+        setStaff(res.account);
+      }
       setAuthStatus(res.status);
       setAuthLoading(false);
 
@@ -180,16 +216,30 @@ export function AdminPage() {
     }
   }, [staff, visibleNavItems, activeTab]);
 
-  const handleSignInGoogle = async () => {
+  const handleSignIn = async (input: { username: string; password: string; branchId: string }) => {
     setSigningIn(true);
     setAuthError(null);
+    pendingBranchRef.current = input.branchId;
     try {
-      await signInWithPopup(auth, googleProvider);
+      await signInWithEmailAndPassword(
+        auth,
+        staffUsernameToEmail(normalizeStaffUsername(input.username)),
+        input.password
+      );
     } catch (err) {
+      pendingBranchRef.current = null;
+      const code = (err as { code?: string })?.code || '';
       setAuthError(
-        err instanceof Error && err.message.includes('popup-closed')
-          ? 'Bạn đã đóng cửa sổ đăng nhập Google.'
-          : 'Không thể đăng nhập Google. Vui lòng thử lại.'
+        code === 'auth/invalid-credential' ||
+          code === 'auth/wrong-password' ||
+          code === 'auth/user-not-found' ||
+          code === 'auth/invalid-email'
+          ? 'Sai tên đăng nhập hoặc mật khẩu.'
+          : code === 'auth/too-many-requests'
+            ? 'Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau ít phút.'
+            : code === 'auth/operation-not-allowed'
+              ? 'Hệ thống chưa bật đăng nhập bằng mật khẩu (Firebase Authentication › Email/Password).'
+              : 'Không thể đăng nhập. Vui lòng kiểm tra kết nối và thử lại.'
       );
     } finally {
       setSigningIn(false);
@@ -197,9 +247,16 @@ export function AdminPage() {
   };
 
   const handleSignOut = async () => {
+    if (firebaseUser) localStorage.removeItem(`cc_admin_branch:${firebaseUser.uid}`);
+    setSessionBranchId(null);
     await signOut(auth);
     showToast('Đã đăng xuất khỏi Cake Crush Admin.');
   };
+
+  const sessionBranchLabel =
+    sessionBranchId === 'all'
+      ? 'Toàn hệ thống'
+      : branches.find((b) => b.id === sessionBranchId)?.shortName || sessionBranchId || '';
 
   const handleManualSeed = async () => {
     if (!staff || staff.role !== 'central_admin') return;
@@ -232,7 +289,8 @@ export function AdminPage() {
         status={authStatus === 'authorized' ? 'signed_out' : authStatus}
         signingIn={signingIn}
         errorMessage={authError}
-        onSignInGoogle={handleSignInGoogle}
+        branches={branches}
+        onSignIn={handleSignIn}
         onSignOut={handleSignOut}
         onBackToSite={() => navigate('/')}
       />
@@ -409,8 +467,8 @@ export function AdminPage() {
             <span className="hidden md:inline-block text-slate-500">
               Quyền:{' '}
               <strong className="text-[#000F7F]">{STAFF_ROLE_LABELS[staff.role]}</strong>
-              {staff.role !== 'central_admin' && (
-                <span className="text-slate-400"> · {staff.branchIds.length} chi nhánh</span>
+              {sessionBranchLabel && (
+                <span className="text-slate-400"> · {sessionBranchLabel}</span>
               )}
             </span>
 

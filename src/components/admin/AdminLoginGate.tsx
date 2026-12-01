@@ -1,6 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ArrowLeft, Lock, LogIn, LogOut, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { BOOTSTRAP_ADMIN_EMAIL } from '../../firebase';
+import { staffEmailToUsername } from '../../firebase';
+import { BranchRecord } from '../../types/admin';
+
+const LAST_BRANCH_KEY = 'cc_admin_last_branch';
 
 interface AdminLoginGateProps {
   loading: boolean;
@@ -8,7 +11,8 @@ interface AdminLoginGateProps {
   status: 'signed_out' | 'unauthorized' | 'inactive';
   signingIn: boolean;
   errorMessage?: string | null;
-  onSignInGoogle: () => void;
+  branches: BranchRecord[];
+  onSignIn: (input: { username: string; password: string; branchId: string }) => void;
   onSignOut: () => void;
   onBackToSite: () => void;
 }
@@ -19,10 +23,39 @@ export function AdminLoginGate({
   status,
   signingIn,
   errorMessage,
-  onSignInGoogle,
+  branches,
+  onSignIn,
   onSignOut,
   onBackToSite,
 }: AdminLoginGateProps) {
+  const [branchId, setBranchId] = useState(() => localStorage.getItem(LAST_BRANCH_KEY) || '');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const activeBranches = branches
+    .filter((b) => b.active)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!branchId) {
+      setFormError('Vui lòng chọn chi nhánh làm việc.');
+      return;
+    }
+    if (!username.trim() || !password) {
+      setFormError('Vui lòng nhập tên đăng nhập và mật khẩu.');
+      return;
+    }
+    setFormError(null);
+    localStorage.setItem(LAST_BRANCH_KEY, branchId);
+    onSignIn({ username, password, branchId });
+  };
+
+  const shownError = formError || errorMessage;
+  const inputClass =
+    'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-[#000F7F] focus:outline-none focus:border-[#000F7F] focus:ring-2 focus:ring-[#000F7F]/10';
+
   return (
     <div className="min-h-screen bg-[#FAF8F5] flex flex-col justify-between p-4 sm:p-8">
       <div className="max-w-7xl w-full mx-auto flex items-center justify-between">
@@ -71,32 +104,84 @@ export function AdminLoginGate({
                     Đăng nhập Cake Crush Admin
                   </h1>
                   <p className="text-sm text-slate-600 leading-relaxed">
-                    Hệ thống quản trị nội bộ cho Central Admin, Branch Manager và Branch Staff. Đăng nhập bằng tài khoản Google đã được cấp quyền.
+                    Hệ thống quản trị nội bộ cho Central Admin, Branch Manager và Branch Staff. Chọn chi nhánh làm việc rồi đăng nhập bằng tài khoản được cấp.
                   </p>
                 </div>
 
-                {errorMessage && (
+                {shownError && (
                   <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-800">
-                    {errorMessage}
+                    {shownError}
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={onSignInGoogle}
-                  disabled={signingIn}
-                  className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-xl bg-[#000F7F] text-white text-sm font-bold hover:bg-[#F0547A] disabled:opacity-60 transition-colors"
-                >
-                  <LogIn className="w-4 h-4" />
-                  <span>{signingIn ? 'Đang kết nối Google...' : 'Đăng nhập bằng Google'}</span>
-                </button>
+                <form onSubmit={handleSubmit} className="space-y-3.5">
+                  <div>
+                    <label htmlFor="admin-branch" className="block text-xs font-bold text-slate-600 mb-1.5">
+                      Chi nhánh làm việc
+                    </label>
+                    <select
+                      id="admin-branch"
+                      value={branchId}
+                      onChange={(e) => setBranchId(e.target.value)}
+                      className={`${inputClass} font-semibold`}
+                    >
+                      <option value="" disabled>
+                        — Chọn chi nhánh —
+                      </option>
+                      {activeBranches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.shortName}
+                          {b.district ? ` · ${b.district}` : ''}
+                        </option>
+                      ))}
+                      <option value="all">Toàn hệ thống (Central Admin)</option>
+                    </select>
+                  </div>
 
-                <div className="rounded-xl bg-[#FAF8F5] border border-slate-200/80 p-3.5 text-xs text-slate-600 space-y-1">
-                  <p className="font-semibold text-[#000F7F]">Phân quyền theo chi nhánh & vai trò</p>
-                  <p>
-                    Quyền truy cập được xác thực trực tiếp trên cơ sở dữ liệu Firestore. Tài khoản quản trị gốc: <span className="font-mono text-[#000F7F]">{BOOTSTRAP_ADMIN_EMAIL}</span>.
-                  </p>
-                </div>
+                  <div>
+                    <label htmlFor="admin-username" className="block text-xs font-bold text-slate-600 mb-1.5">
+                      Tên đăng nhập
+                    </label>
+                    <input
+                      id="admin-username"
+                      type="text"
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="VD: admin"
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="admin-password" className="block text-xs font-bold text-slate-600 mb-1.5">
+                      Mật khẩu
+                    </label>
+                    <input
+                      id="admin-password"
+                      type="password"
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={signingIn}
+                    className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-xl bg-[#000F7F] text-white text-sm font-bold hover:bg-[#F0547A] disabled:opacity-60 transition-colors"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    <span>{signingIn ? 'Đang đăng nhập...' : 'Đăng nhập'}</span>
+                  </button>
+                </form>
+
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Quên mật khẩu hoặc chưa có tài khoản? Liên hệ Central Admin để được cấp lại.
+                </p>
               </>
             ) : (
               <>
@@ -110,7 +195,7 @@ export function AdminLoginGate({
                       : 'Chưa được cấp quyền nhân sự'}
                   </h1>
                   <p className="text-sm text-slate-600 leading-relaxed">
-                    Email <span className="font-mono font-semibold text-[#000F7F]">{userEmail}</span>{' '}
+                    Tài khoản <span className="font-mono font-semibold text-[#000F7F]">{staffEmailToUsername(userEmail || '')}</span>{' '}
                     {status === 'inactive'
                       ? 'hiện đang ở trạng thái tạm ngưng hoạt động.'
                       : 'chưa có trong danh sách tài khoản hoặc lời mời nhân sự Cake Crush.'}
@@ -118,7 +203,7 @@ export function AdminLoginGate({
                 </div>
 
                 <div className="rounded-xl bg-[#FAF8F5] border border-slate-200 p-3.5 text-xs text-slate-600 leading-relaxed">
-                  Vui lòng liên hệ <span className="font-semibold text-[#000F7F]">Central Admin</span> để thêm email này vào mục <span className="font-semibold">Tài khoản & Phân quyền</span> và gán chi nhánh làm việc.
+                  Vui lòng liên hệ <span className="font-semibold text-[#000F7F]">Central Admin</span> để kiểm tra tài khoản trong mục <span className="font-semibold">Tài khoản & Phân quyền</span> và gán chi nhánh làm việc.
                 </div>
 
                 <div className="flex items-center gap-2.5">
