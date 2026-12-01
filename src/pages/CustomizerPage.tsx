@@ -29,6 +29,11 @@ import { CakeConfiguration, CategoryId } from '../types/cake';
 import { CakeConceptGenerator } from '../components/CakeConceptGenerator';
 import { EDITORIAL_EASE, WaveDivider } from '../components/EditorialMotion';
 
+// The AI concept generator calls /api/generate-cake-preview, which only exists
+// on the Express server (server.ts). Hidden for static hosting (e.g. Cloudflare
+// Pages); set to true again once that endpoint is available where you deploy.
+const SHOW_AI_CONCEPT_GENERATOR = false;
+
 interface CustomizerPageProps {
   categorySlug?: string;
 }
@@ -980,15 +985,17 @@ export function CustomizerPage({ categorySlug }: CustomizerPageProps) {
               </motion.div>
 
               {/* AI Concept Image Generator (1K / 2K / 4K) */}
-              <CakeConceptGenerator
-                defaultDescription={conceptPromptDescription}
-                attachedUrl={referenceImageUrl}
-                onAttachImage={(dataUrl) => {
-                  setReferenceImageUrl(dataUrl);
-                  setReferenceImageSource('ai_preview');
-                  showToast('Đã đính kèm ảnh minh họa vào bản thiết kế.', 'success');
-                }}
-              />
+              {SHOW_AI_CONCEPT_GENERATOR && (
+                <CakeConceptGenerator
+                  defaultDescription={conceptPromptDescription}
+                  attachedUrl={referenceImageUrl}
+                  onAttachImage={(dataUrl) => {
+                    setReferenceImageUrl(dataUrl);
+                    setReferenceImageSource('ai_preview');
+                    showToast('Đã đính kèm ảnh minh họa vào bản thiết kế.', 'success');
+                  }}
+                />
+              )}
             </div>
           </div>
         </div>
