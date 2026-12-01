@@ -51,7 +51,7 @@ export function HomePage() {
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, ease: EDITORIAL_EASE }}
-              className="lg:col-span-5 space-y-6 relative z-10"
+              className="lg:col-span-5 space-y-6 relative z-10 text-center lg:text-left"
             >
               <p className="text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.18em] text-brand-pink">
                 FRESHLY MADE, HAPPILY DELIVERED
@@ -79,12 +79,12 @@ export function HomePage() {
                 </span>
               </h1>
 
-              <p className="text-base sm:text-lg text-text-body leading-relaxed max-w-md pt-1">
+              <p className="text-base sm:text-lg text-text-body leading-relaxed max-w-md pt-1 mx-auto lg:mx-0">
                 Chọn chiếc bánh bạn thích, Cake Crush mang chút ngọt ngào đến tận nơi.
               </p>
 
               {/* Primary & Secondary CTAs */}
-              <div className="flex flex-wrap items-center gap-3.5 pt-2 relative">
+              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3.5 pt-2 relative">
                 <button
                   type="button"
                   onClick={() => navigate('/banh')}
@@ -103,7 +103,7 @@ export function HomePage() {
               </div>
 
               {/* Additional Link + Interactive Hand-drawn Looped Arrow toward the Cake Crush Truck */}
-              <div className="pt-1 flex items-center justify-between gap-4 max-w-md">
+              <div className="pt-1 flex items-center justify-center lg:justify-between gap-4 max-w-md mx-auto lg:mx-0">
                 <button
                   type="button"
                   onClick={() => navigate('/tu-thiet-ke')}
