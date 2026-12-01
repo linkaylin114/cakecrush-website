@@ -3,7 +3,6 @@ import { motion } from 'motion/react';
 import { ArrowUpRight } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
-  BlockRibbonDivider,
   CakeCrushSticker,
   EDITORIAL_EASE,
   EditorialReveal,
@@ -40,8 +39,8 @@ export function JoinCrushClubSection() {
       aria-label="Join the Crush Club"
       className="relative bg-crush-gingham overflow-hidden"
     >
-      {/* Crisp Dark Imperial Blue scalloped drop from Our Stores into Pink Gingham */}
-      <ScallopLip color="#000F7F" />
+      {/* Warm Cream scalloped drop from Cake Events into Pink Gingham */}
+      <ScallopLip color="#FDF7F0" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 lg:py-24">
         <EditorialReveal>
@@ -200,9 +199,6 @@ export function JoinCrushClubSection() {
           </div>
         </EditorialReveal>
       </div>
-
-      {/* Crisp Architectural Block Ribbon seamlessly meeting the Piggy Pink Footer */}
-      <BlockRibbonDivider colorA="#000F7F" colorB="#F0547A" colorC="#FFE6EC" />
     </section>
   );
 }
