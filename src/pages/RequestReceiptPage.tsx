@@ -20,6 +20,7 @@ import {
 } from '../services/requestStore';
 import { fetchSanitizedReceiptWithStatus } from '../services/firestoreSync';
 import { buildOrderSummaryMessage, buildShopChatLink } from '../services/orderSummaryMessage';
+import { PUBLIC_SITE_URL } from '../config/site';
 import { SanitizedOrderReceipt } from '../types/admin';
 import {
   EDITORIAL_EASE,
@@ -258,7 +259,7 @@ export function RequestReceiptPage({ orderCode }: RequestReceiptPageProps) {
     facebookUrl: socialSettings.facebookUrl,
     instagramUrl: socialSettings.instagramUrl,
   });
-  const receiptUrl = `${window.location.origin}/yeu-cau/${encodeURIComponent(request.requestCode)}`;
+  const receiptUrl = `${PUBLIC_SITE_URL}/yeu-cau/${encodeURIComponent(request.requestCode)}`;
   const summaryMessage = buildOrderSummaryMessage(request, receiptUrl);
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
