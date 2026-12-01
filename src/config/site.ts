@@ -4,4 +4,4 @@
  * the real site even when the page was opened on localhost or a preview URL.
  * Change this when the site moves to its own domain.
  */
-export const PUBLIC_SITE_URL = 'https://cakecrush-website.pages.dev';
+export const PUBLIC_SITE_URL = 'https://cakecrush-order.pages.dev';
