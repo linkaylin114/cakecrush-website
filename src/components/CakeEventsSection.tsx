@@ -44,6 +44,7 @@ import {
 } from './EditorialMotion';
 import heroVnBakeryImg from '../assets/images/hero_vn_bakery_cake_1795590621718.jpg';
 import momentVnStaffPackingImg from '../assets/images/moment_vn_staff_packing_1795590612490.jpg';
+import { compressReferenceImage, REFERENCE_IMAGE_MAX_INPUT_BYTES } from '../services/referenceImage';
 
 const STARRY_EVENTS_BG_STYLE: React.CSSProperties = {
   backgroundColor: '#000F7F',
@@ -249,17 +250,22 @@ export function CakeEventsSection() {
     });
   };
 
-  const handleReferencePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleReferencePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
-    setReferenceImageName(file.name);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setReferencePreviewUrl(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    if (file.size > REFERENCE_IMAGE_MAX_INPUT_BYTES) {
+      showToast('Ảnh quá lớn, vui lòng chọn ảnh dưới 15MB.', 'error');
+      return;
+    }
+    try {
+      const url = await compressReferenceImage(file);
+      setReferenceImageName(file.name);
+      setReferencePreviewUrl(url);
+    } catch {
+      showToast('Không đọc được ảnh này. Vui lòng chọn ảnh JPG, PNG hoặc WebP.', 'error');
+    }
   };
 
   const executeSubmitForm = async () => {

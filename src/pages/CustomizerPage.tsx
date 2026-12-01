@@ -27,6 +27,7 @@ import {
 } from '../services/pricingAdapter';
 import { CakeConfiguration, CategoryId } from '../types/cake';
 import { CakeConceptGenerator } from '../components/CakeConceptGenerator';
+import { compressReferenceImage, REFERENCE_IMAGE_MAX_INPUT_BYTES } from '../services/referenceImage';
 import { EDITORIAL_EASE, WaveDivider } from '../components/EditorialMotion';
 
 // The AI concept generator calls /api/generate-cake-preview, which only exists
@@ -301,22 +302,22 @@ export function CustomizerPage({ categorySlug }: CustomizerPageProps) {
     });
   };
 
-  const handleUploadReference = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleUploadReference = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
-    if (file.size > 4 * 1024 * 1024) {
-      showToast('Vui lòng chọn ảnh nhỏ hơn 4MB.', 'error');
+    if (file.size > REFERENCE_IMAGE_MAX_INPUT_BYTES) {
+      showToast('Ảnh quá lớn, vui lòng chọn ảnh dưới 15MB.', 'error');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setReferenceImageUrl(reader.result);
-        setReferenceImageSource('upload');
-        showToast('Đã đính kèm ảnh mẫu của bạn vào bản thiết kế.', 'success');
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      setReferenceImageUrl(await compressReferenceImage(file));
+      setReferenceImageSource('upload');
+      showToast('Đã đính kèm ảnh mẫu của bạn vào bản thiết kế.', 'success');
+    } catch {
+      showToast('Không đọc được ảnh này. Vui lòng chọn ảnh JPG, PNG hoặc WebP.', 'error');
+    }
   };
 
   const handleSaveDesign = (goToRequestNow: boolean) => {

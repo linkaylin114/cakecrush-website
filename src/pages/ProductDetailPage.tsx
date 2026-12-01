@@ -42,6 +42,7 @@ import {
   MobileStickyPriceBar,
 } from '../components/CakePriceSummaryCard';
 import { buildSelectedExtraAccessories, isBentoAccessoryKit } from '../data/accessories';
+import { compressReferenceImage, REFERENCE_IMAGE_MAX_INPUT_BYTES } from '../services/referenceImage';
 
 interface ProductDetailPageProps {
   slug: string;
@@ -375,20 +376,20 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
           : 'nến que'
       }`;
 
-  const handleReferenceFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleReferenceFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
-    if (file.size > 4 * 1024 * 1024) {
-      showToast('Ảnh tham khảo nên nhỏ hơn 4MB để tải nhanh hơn.', 'error');
+    if (file.size > REFERENCE_IMAGE_MAX_INPUT_BYTES) {
+      showToast('Ảnh tham khảo quá lớn, vui lòng chọn ảnh dưới 15MB.', 'error');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setReferenceImageUrl(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      setReferenceImageUrl(await compressReferenceImage(file));
+    } catch {
+      showToast('Không đọc được ảnh này. Vui lòng chọn ảnh JPG, PNG hoặc WebP.', 'error');
+    }
   };
 
   const handleAddToCart = () => {
