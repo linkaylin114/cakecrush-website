@@ -474,7 +474,7 @@ export function CollectionDetailPage({ slug }: CollectionDetailPageProps) {
                   Keep Exploring
                 </p>
                 <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-brand-blue mt-1">
-                  Các bộ sưu tập khác tại Cake Crush
+                  Các bộ sưu tập khác tại <span className="whitespace-nowrap">Cake Crush</span>
                 </h2>
               </div>
               <button

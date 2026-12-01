@@ -940,7 +940,7 @@ export function HomePage() {
               <div className="space-y-2 max-w-2xl">
                 <p className="text-xs font-semibold text-brand-lime">Our Stores</p>
                 <h2 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight leading-[1.06]">
-                  Ghé 5 cửa hàng Cake Crush tại Đà Nẵng
+                  Ghé 5 cửa hàng <span className="whitespace-nowrap">Cake Crush</span> tại Đà Nẵng
                 </h2>
                 <p className="text-sm sm:text-base text-white/75 leading-relaxed">
                   Kiểm tra tủ bánh sẵn theo từng cửa hàng, hẹn giờ ghé lấy hoặc đặt ship tận nơi ngay hôm nay.

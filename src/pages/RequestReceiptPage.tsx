@@ -336,7 +336,7 @@ export function RequestReceiptPage({ orderCode }: RequestReceiptPageProps) {
                   Đã ghi nhận hồ sơ yêu cầu
                 </p>
                 <h1 className="text-2xl sm:text-4xl font-extrabold text-brand-blue leading-[1.08] tracking-tight">
-                  Cake Crush đã nhận yêu cầu của bạn!
+                  <span className="whitespace-nowrap">Cake Crush</span> đã nhận yêu cầu của bạn!
                 </h1>
                 <p className="text-sm text-text-muted leading-relaxed">
                   Đây là hồ sơ yêu cầu chờ tư vấn — chưa phải đơn hàng đã chốt. Mở chat ngay bên dưới để sale kiểm tra mẫu, báo giá cuối và xác nhận lịch nhận bánh cùng bạn.
