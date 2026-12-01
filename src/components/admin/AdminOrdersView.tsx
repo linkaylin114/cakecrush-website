@@ -604,15 +604,20 @@ export function AdminOrdersView({
                               {item.qty}× {item.title}
                             </p>
                             <span className="font-bold text-slate-800 tabular-nums shrink-0">
-                              {item.quote.totalVnd
-                                ? formatVnd(item.quote.totalVnd * item.qty)
-                                : 'Cần tư vấn'}
+                              {item.quote.status === 'consultation_required'
+                                ? 'Cần tư vấn'
+                                : item.quote.totalVnd !== undefined
+                                  ? formatVnd(item.quote.totalVnd * item.qty)
+                                  : item.quote.fromPriceVnd !== undefined
+                                    ? `Từ ${formatVnd(item.quote.fromPriceVnd * item.qty)}`
+                                    : 'Cần tư vấn'}
                             </span>
                           </div>
                           <p className="text-slate-600">
                             {item.config.variantLabel} · Size {item.config.size}
                             {item.config.flavor ? ` · Vị ${item.config.flavor}` : ''}
                             {item.config.colorTone ? ` · Màu ${item.config.colorTone}` : ''}
+                            {item.config.decorTierLabel ? ` · ${item.config.decorTierLabel}` : ''}
                           </p>
                           {item.config.writingText && (
                             <p className="text-slate-700">
@@ -639,6 +644,11 @@ export function AdminOrdersView({
                               {item.config.extraAccessories
                                 .map((a) => `${a.label} x${a.qty}`)
                                 .join(', ')}
+                            </p>
+                          )}
+                          {item.config.note && (
+                            <p className="text-slate-600">
+                              Ghi chú riêng mẫu bánh: <span className="font-medium">{item.config.note}</span>
                             </p>
                           )}
                           {item.config.referenceImageUrl && (
@@ -777,9 +787,11 @@ export function AdminOrdersView({
                   <span className="text-xs text-slate-500 tabular-nums">
                     Dự kiến web:{' '}
                     <strong className="text-slate-800">
-                      {selectedRequest.estimatedTotalVnd
+                      {selectedRequest.estimatedTotalVnd !== undefined
                         ? formatVnd(selectedRequest.estimatedTotalVnd)
-                        : 'Cần tư vấn'}
+                        : selectedRequest.fromTotalVnd !== undefined
+                          ? `Từ ${formatVnd(selectedRequest.fromTotalVnd)}`
+                          : 'Cần tư vấn'}
                     </strong>
                   </span>
                 </div>

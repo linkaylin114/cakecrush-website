@@ -19,7 +19,7 @@ import {
   maskPhoneNumber,
   REVIEW_STATUS_META,
 } from '../services/requestStore';
-import { fetchSanitizedReceipt } from '../services/firestoreSync';
+import { fetchSanitizedReceiptWithStatus } from '../services/firestoreSync';
 import { SanitizedOrderReceipt } from '../types/admin';
 import {
   EDITORIAL_EASE,
@@ -53,21 +53,34 @@ const NEXT_STEPS = [
 export function RequestReceiptPage({ orderCode }: RequestReceiptPageProps) {
   const { getRequestByCode, updateRequestHandoff, navigate, showToast } = useApp();
   const localRequest = getRequestByCode(orderCode);
+  const hasLocalRequest = Boolean(localRequest);
   const [remoteReceipt, setRemoteReceipt] = useState<SanitizedOrderReceipt | null>(null);
-  const [loadingRemote, setLoadingRemote] = useState(!localRequest);
+  const [loadingRemote, setLoadingRemote] = useState(!hasLocalRequest);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
     let active = true;
-    setLoadingRemote(!localRequest);
-    void fetchSanitizedReceipt(orderCode).then((rec) => {
+    setLoadingRemote(!hasLocalRequest);
+    setFetchError(null);
+    void fetchSanitizedReceiptWithStatus(orderCode).then((result) => {
       if (!active) return;
-      setRemoteReceipt(rec);
+      if (result.status === 'found') {
+        setRemoteReceipt(result.receipt);
+        setFetchError(null);
+      } else if (result.status === 'error') {
+        setRemoteReceipt(null);
+        setFetchError(result.message);
+      } else {
+        setRemoteReceipt(null);
+        setFetchError(null);
+      }
       setLoadingRemote(false);
     });
     return () => {
       active = false;
     };
-  }, [orderCode, localRequest]);
+  }, [orderCode, hasLocalRequest, retryTick]);
 
   // Build unified sanitized view from remote Firestore receipt (authoritative live status) or local session
   const request = localRequest
@@ -75,6 +88,7 @@ export function RequestReceiptPage({ orderCode }: RequestReceiptPageProps) {
         ...localRequest,
         reviewStatus: remoteReceipt?.reviewStatus ?? localRequest.reviewStatus,
         confirmedOrderCode: remoteReceipt?.confirmedOrderCode || localRequest.confirmedOrderCode,
+        fromTotalVnd: remoteReceipt?.fromTotalVnd ?? localRequest.fromTotalVnd,
         quoteHistory:
           remoteReceipt?.latestQuote &&
           !localRequest.quoteHistory.some((q) => q.revision === remoteReceipt.latestQuote?.revision)
@@ -85,7 +99,7 @@ export function RequestReceiptPage({ orderCode }: RequestReceiptPageProps) {
       ? {
           requestCode: remoteReceipt.requestCode,
           confirmedOrderCode: remoteReceipt.confirmedOrderCode,
-          idempotencyKey: remoteReceipt.requestCode,
+          idempotencyKey: remoteReceipt.idempotencyKey || remoteReceipt.requestCode,
           requestType: remoteReceipt.requestType,
           customer: {
             name: remoteReceipt.customerDisplayName,
@@ -100,6 +114,7 @@ export function RequestReceiptPage({ orderCode }: RequestReceiptPageProps) {
           },
           items: remoteReceipt.items || [],
           estimatedTotalVnd: remoteReceipt.estimatedTotalVnd,
+          fromTotalVnd: remoteReceipt.fromTotalVnd,
           pricingStatus: remoteReceipt.pricingStatus,
           reviewStatus: remoteReceipt.reviewStatus,
           submittedAt: remoteReceipt.submittedAt,
@@ -126,6 +141,45 @@ export function RequestReceiptPage({ orderCode }: RequestReceiptPageProps) {
             </div>
           </div>
         </section>
+      </div>
+    );
+  }
+
+  if (!request && fetchError) {
+    return (
+      <div className="-mb-20 overflow-x-clip">
+        <section className="relative bg-brand-cream py-20">
+          <ScallopLip />
+          <div className="max-w-xl mx-auto px-4 text-center">
+            <div className="rounded-[2.5rem] bg-white border border-brand-blue/10 p-10 space-y-5 shadow-sm">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-pink">
+                Không thể kết nối hệ thống
+              </p>
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-brand-blue">
+                Chưa tải được phiếu yêu cầu {orderCode}
+              </h1>
+              <p className="text-sm text-text-muted leading-relaxed">{fetchError}</p>
+              <div className="flex flex-wrap justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setRetryTick((prev) => prev + 1)}
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-brand-blue text-white text-sm font-bold hover:bg-brand-pink transition-colors"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  <span>Thử tải lại</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/banh')}
+                  className="px-6 py-3 rounded-full border border-brand-blue/25 bg-white text-brand-blue text-sm font-bold hover:border-brand-blue transition-colors"
+                >
+                  Xem mẫu bánh
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+        <WaveDivider topBgClass="bg-brand-cream" fillColor="#FFE6EC" />
       </div>
     );
   }
@@ -197,15 +251,40 @@ export function RequestReceiptPage({ orderCode }: RequestReceiptPageProps) {
   };
 
   const handleConfirmChatSend = () => {
-    updateRequestHandoff(request.requestCode, 'chat_handoff_sent');
+    const nowIso = new Date().toISOString();
+    updateRequestHandoff(request.requestCode, 'chat_handoff_sent', undefined, request.handoff);
+    setRemoteReceipt((prev) =>
+      prev
+        ? {
+            ...prev,
+            handoff: {
+              ...prev.handoff,
+              handoffStatus: 'chat_handoff_sent',
+              lastAttemptAt: nowIso,
+              error: undefined,
+            },
+          }
+        : prev
+    );
     showToast('Đã chuyển mã yêu cầu sang kênh chat (Demo).', 'success');
   };
 
   const handleSimulateChatFailure = () => {
-    updateRequestHandoff(
-      request.requestCode,
-      'chat_handoff_failed',
-      'Không mở được ứng dụng chat (mô phỏng lỗi chuyển hướng).'
+    const nowIso = new Date().toISOString();
+    const errMsg = 'Không mở được ứng dụng chat (mô phỏng lỗi chuyển hướng).';
+    updateRequestHandoff(request.requestCode, 'chat_handoff_failed', errMsg, request.handoff);
+    setRemoteReceipt((prev) =>
+      prev
+        ? {
+            ...prev,
+            handoff: {
+              ...prev.handoff,
+              handoffStatus: 'chat_handoff_failed',
+              lastAttemptAt: nowIso,
+              error: errMsg,
+            },
+          }
+        : prev
     );
     setChatDrawerOpen(false);
     showToast('Đã mô phỏng lỗi mở chat — hồ sơ yêu cầu vẫn được lưu an toàn.', 'error');
@@ -409,10 +488,38 @@ export function RequestReceiptPage({ orderCode }: RequestReceiptPageProps) {
                             {item.config.variantLabel} · Size {item.config.size}
                             {/^\d+$/.test(item.config.size) ? 'cm' : ''}
                             {item.config.flavor ? ` · ${item.config.flavor}` : ''}
+                            {item.config.colorTone ? ` · Màu ${item.config.colorTone}` : ''}
                           </p>
                           {item.config.writingText && (
                             <p className="text-xs text-text-muted mt-0.5">
                               Chữ viết: "{item.config.writingText}"
+                            </p>
+                          )}
+                          {item.config.greetingCardMessage && (
+                            <p className="text-xs text-text-muted mt-0.5">
+                              Lời chúc thiệp: "{item.config.greetingCardMessage}"
+                            </p>
+                          )}
+                          {item.config.includedAccessoryKit && (
+                            <p className="text-xs text-text-muted mt-0.5">
+                              Bộ tặng kèm: {item.config.includedAccessoryKit === 'bento' ? 'Bento Kit' : 'Standard Kit'}
+                              {item.config.includedCandleChoice === 'number' &&
+                              item.config.includedCandleNumbers
+                                ? ` (Nến số ${item.config.includedCandleNumbers})`
+                                : ' (Nến que)'}
+                            </p>
+                          )}
+                          {item.config.extraAccessories && item.config.extraAccessories.length > 0 && (
+                            <p className="text-xs text-brand-pink font-semibold mt-0.5">
+                              Phụ kiện thêm:{' '}
+                              {item.config.extraAccessories
+                                .map((a) => `${a.label} x${a.qty}`)
+                                .join(', ')}
+                            </p>
+                          )}
+                          {item.config.note && (
+                            <p className="text-xs text-text-muted mt-0.5">
+                              Ghi chú bánh: {item.config.note}
                             </p>
                           )}
                         </div>
@@ -448,6 +555,10 @@ export function RequestReceiptPage({ orderCode }: RequestReceiptPageProps) {
                   </span>
                 ) : request.pricingStatus === 'consultation_required' ? (
                   <span className="text-base font-extrabold text-brand-lime">Cần tư vấn báo giá</span>
+                ) : request.pricingStatus === 'from_price' && request.fromTotalVnd !== undefined ? (
+                  <span className="text-2xl font-extrabold text-brand-lime tabular-nums">
+                    Từ {formatVnd(request.fromTotalVnd)}
+                  </span>
                 ) : request.estimatedTotalVnd !== undefined ? (
                   <span className="text-2xl font-extrabold text-brand-lime tabular-nums">
                     {formatVnd(request.estimatedTotalVnd)}

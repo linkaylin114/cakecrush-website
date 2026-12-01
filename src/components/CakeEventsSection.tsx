@@ -7,6 +7,7 @@ import {
   useTransform,
 } from 'motion/react';
 import {
+  AlertTriangle,
   ArrowRight,
   Cake,
   Calendar,
@@ -17,16 +18,23 @@ import {
   Cookie,
   Copy,
   ImagePlus,
+  Loader2,
   MessageCircle,
   Palette,
   Phone,
+  RefreshCw,
   Send,
   Users,
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ContactChannel, OrderRequest } from '../types/cake';
-import { CONTACT_CHANNEL_LABELS } from '../services/requestStore';
+import {
+  CONTACT_CHANNEL_LABELS,
+  generateIdempotencyKey,
+  generateRequestCode,
+} from '../services/requestStore';
+import { OrderSubmissionError } from '../services/firestoreSync';
 import {
   CakeCrushSticker,
   EDITORIAL_EASE,
@@ -194,9 +202,15 @@ export function CakeEventsSection() {
   const [contactName, setContactName] = useState<string>('');
   const [contactPhone, setContactPhone] = useState<string>('');
   const [contactChannel, setContactChannel] = useState<ContactChannel>('zalo');
-  const [idempotencyKey, setIdempotencyKey] = useState<string>(
-    () => `cake-evt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
-  );
+  const pendingAttemptRef = useRef<{
+    signature: string;
+    idempotencyKey: string;
+    requestCode: string;
+  } | null>(null);
+  const submittingRef = useRef(false);
+  const [submitStatus, setSubmitStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const submitting = submitStatus === 'submitting';
 
   // Post-submit Confirmation State
   const [submittedRecord, setSubmittedRecord] = useState<OrderRequest | null>(null);
@@ -221,7 +235,9 @@ export function CakeEventsSection() {
     setSubmittedRecord(null);
     setChatHandoffDone(false);
     setCopiedCode(false);
-    setIdempotencyKey(`cake-evt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+    setSubmitStatus('idle');
+    setSubmitError(null);
+    pendingAttemptRef.current = null;
   };
 
   const handleToggleNeed = (need: string) => {
@@ -246,12 +262,34 @@ export function CakeEventsSection() {
     reader.readAsDataURL(file);
   };
 
-  const handleSubmitForm = (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeSubmitForm = async () => {
+    if (submittingRef.current) return;
     if (!contactName.trim() || !contactPhone.trim() || !eventDate) {
       showToast('Vui lòng nhập ngày tổ chức, họ tên và số điện thoại liên hệ.', 'error');
       return;
     }
+
+    const signature = JSON.stringify({
+      eventType,
+      eventDate,
+      guestCount: guestCount.trim(),
+      selectedNeeds,
+      budgetNote: budgetNote.trim(),
+      note: note.trim(),
+      referenceImageName,
+      contactName: contactName.trim(),
+      contactPhone: contactPhone.trim(),
+      contactChannel,
+    });
+    const attempt =
+      pendingAttemptRef.current && pendingAttemptRef.current.signature === signature
+        ? pendingAttemptRef.current
+        : {
+            signature,
+            idempotencyKey: generateIdempotencyKey('cake-evt'),
+            requestCode: generateRequestCode(),
+          };
+    pendingAttemptRef.current = attempt;
 
     const summaryLines = [
       `[Cake Events] Loại sự kiện: ${eventType}`,
@@ -262,39 +300,63 @@ export function CakeEventsSection() {
       note.trim() ? `Ghi chú: ${note.trim()}` : null,
     ].filter(Boolean);
 
-    const record = submitOrderRequest({
-      idempotencyKey,
-      requestType: 'event_consultation',
-      customer: {
-        name: contactName.trim(),
-        phone: contactPhone.trim(),
-      },
-      contactChannel,
-      fulfillment: {
-        type: 'delivery',
-        address: 'Trao đổi chi tiết địa điểm sự kiện qua chat',
-        requestedDate: eventDate,
-        requestedTimeSlot: 'Trao đổi theo lịch sự kiện',
-      },
-      customerNote: summaryLines.join(' · '),
-      eventDetails: {
-        eventType,
-        eventDate,
-        guestCount: guestCount.trim() || 'Trao đổi thêm',
-        cakeNeeds: selectedNeeds,
-        budgetNote: budgetNote.trim() || undefined,
-        referenceImageName: referenceImageName || undefined,
-        referenceImageUrl:
-          referencePreviewUrl && referencePreviewUrl.length < 350_000
-            ? referencePreviewUrl
-            : undefined,
-      },
-      items: [],
-    });
+    submittingRef.current = true;
+    setSubmitStatus('submitting');
+    setSubmitError(null);
 
-    setSubmittedRecord(record);
-    setChatHandoffDone(false);
-    showToast(`Đã tiếp nhận yêu cầu tư vấn mã ${record.requestCode}!`, 'success');
+    try {
+      const record = await submitOrderRequest({
+        idempotencyKey: attempt.idempotencyKey,
+        requestCode: attempt.requestCode,
+        requestType: 'event_consultation',
+        customer: {
+          name: contactName.trim(),
+          phone: contactPhone.trim(),
+        },
+        contactChannel,
+        fulfillment: {
+          type: 'delivery',
+          address: 'Trao đổi chi tiết địa điểm sự kiện qua chat',
+          requestedDate: eventDate,
+          requestedTimeSlot: 'Trao đổi theo lịch sự kiện',
+        },
+        customerNote: summaryLines.join(' · '),
+        eventDetails: {
+          eventType,
+          eventDate,
+          guestCount: guestCount.trim() || 'Trao đổi thêm',
+          cakeNeeds: selectedNeeds,
+          budgetNote: budgetNote.trim() || undefined,
+          referenceImageName: referenceImageName || undefined,
+          referenceImageUrl:
+            referencePreviewUrl && referencePreviewUrl.length < 350_000
+              ? referencePreviewUrl
+              : undefined,
+        },
+        items: [],
+      });
+
+      pendingAttemptRef.current = null;
+      setSubmitStatus('success');
+      setSubmittedRecord(record);
+      setChatHandoffDone(false);
+      showToast(`Đã tiếp nhận yêu cầu tư vấn mã ${record.requestCode}!`, 'success');
+    } catch (err) {
+      const message =
+        err instanceof OrderSubmissionError
+          ? err.userMessage
+          : 'Chưa thể lưu yêu cầu tư vấn sự kiện vào hệ thống. Thông tin của bạn vẫn được giữ nguyên — vui lòng bấm Thử gửi lại.';
+      setSubmitStatus('error');
+      setSubmitError(message);
+      showToast(message, 'error');
+    } finally {
+      submittingRef.current = false;
+    }
+  };
+
+  const handleSubmitForm = (e: React.FormEvent) => {
+    e.preventDefault();
+    void executeSubmitForm();
   };
 
   const handleCopyReferenceCode = async () => {
@@ -1113,14 +1175,45 @@ export function CakeEventsSection() {
 
                     {/* Submit Footer */}
                     <div className="pt-2 space-y-2.5">
+                      {submitStatus === 'error' && submitError && (
+                        <div
+                          role="alert"
+                          className="rounded-2xl bg-red-50 border border-red-200 p-3.5 text-xs text-red-900 space-y-2"
+                        >
+                          <div className="flex items-start gap-2">
+                            <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                            <p className="leading-relaxed">{submitError}</p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => void executeSubmitForm()}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-brand-blue text-white text-xs font-bold hover:bg-brand-pink transition-colors disabled:opacity-60"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            <span>Thử gửi lại</span>
+                          </button>
+                        </div>
+                      )}
                       <motion.button
                         type="submit"
-                        whileTap={{ scale: 0.98 }}
-                        className="w-full inline-flex items-center justify-center gap-2 px-6 py-4 rounded-full bg-brand-lime text-brand-blue text-sm sm:text-base font-extrabold hover:bg-brand-blue hover:text-white transition-colors shadow-sm"
+                        disabled={submitting}
+                        aria-busy={submitting}
+                        whileTap={submitting ? undefined : { scale: 0.98 }}
+                        className="w-full inline-flex items-center justify-center gap-2 px-6 py-4 rounded-full bg-brand-lime text-brand-blue text-sm sm:text-base font-extrabold hover:bg-brand-blue hover:text-white disabled:opacity-60 disabled:cursor-not-allowed transition-colors shadow-sm"
                       >
-                        <MessageCircle className="w-4 h-4" />
-                        <span>Gửi yêu cầu tư vấn sự kiện</span>
-                        <ArrowRight className="w-4 h-4" />
+                        {submitting ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Đang gửi yêu cầu...</span>
+                          </>
+                        ) : (
+                          <>
+                            <MessageCircle className="w-4 h-4" />
+                            <span>Gửi yêu cầu tư vấn sự kiện</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </>
+                        )}
                       </motion.button>
                       <p className="text-[11px] text-text-muted text-center leading-relaxed">
                         Không thanh toán trực tuyến và không tự động chốt đơn — Cake Crush sẽ tạo mã tham chiếu và tư vấn báo giá chi tiết qua chat.

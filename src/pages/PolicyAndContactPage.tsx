@@ -7,20 +7,28 @@ import {
   useTransform,
 } from 'motion/react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowRight,
   ArrowUpRight,
   CalendarClock,
   CheckCircle2,
   ChevronDown,
+  Loader2,
   MapPin,
   MessageCircle,
+  RefreshCw,
   Store,
   Wand2,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ContactChannel } from '../types/cake';
-import { CONTACT_CHANNEL_LABELS } from '../services/requestStore';
+import {
+  CONTACT_CHANNEL_LABELS,
+  generateIdempotencyKey,
+  generateRequestCode,
+} from '../services/requestStore';
+import { OrderSubmissionError } from '../services/firestoreSync';
 import { STORE_BRANCHES } from '../data/readyCakes';
 import { CAKE_IMAGES } from '../data/catalog';
 import { CakeCutoutStage } from '../components/CakeCutoutStage';
@@ -204,9 +212,16 @@ export function PolicyAndContactPage({ mode }: PolicyAndContactPageProps) {
   const [activeStepIdx, setActiveStepIdx] = useState<number>(0);
   const [openFaqId, setOpenFaqId] = useState<string>(POLICY_FAQS[0].id);
 
-  const [idempotencyKey] = useState(
-    () => `evt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  );
+  const pendingAttemptRef = useRef<{
+    signature: string;
+    idempotencyKey: string;
+    requestCode: string;
+  } | null>(null);
+  const submittingRef = useRef(false);
+  const [submitStatus, setSubmitStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const submitting = submitStatus === 'submitting';
+
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [contactChannel, setContactChannel] = useState<ContactChannel>('zalo');
@@ -214,30 +229,72 @@ export function PolicyAndContactPage({ mode }: PolicyAndContactPageProps) {
   const [guestCount, setGuestCount] = useState('30 – 50 khách');
   const [eventNote, setEventNote] = useState('');
 
-  const handleSubmitEventRequest = (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeEventRequest = async () => {
+    if (submittingRef.current) return;
     if (!name.trim() || !phone.trim() || !eventDate) {
       showToast('Vui lòng nhập họ tên, số điện thoại và ngày dự kiến tổ chức.', 'error');
       return;
     }
 
-    const record = submitOrderRequest({
-      idempotencyKey,
-      requestType: 'event_consultation',
-      customer: { name, phone },
+    const signature = JSON.stringify({
+      name: name.trim(),
+      phone: phone.trim(),
       contactChannel,
-      fulfillment: {
-        type: 'delivery',
-        address: 'Trao đổi chi tiết địa điểm sự kiện qua chat',
-        requestedDate: eventDate,
-        requestedTimeSlot: 'Thỏa thuận theo lịch tiệc',
-      },
-      customerNote: `[Tư vấn bánh tiệc / sự kiện] Quy mô: ${guestCount}. Yêu cầu: ${eventNote || 'Tư vấn mẫu bánh cưới / tiệc nhiều tầng.'}`,
-      items: [],
+      eventDate,
+      guestCount,
+      eventNote: eventNote.trim(),
     });
+    const attempt =
+      pendingAttemptRef.current && pendingAttemptRef.current.signature === signature
+        ? pendingAttemptRef.current
+        : {
+            signature,
+            idempotencyKey: generateIdempotencyKey('evt'),
+            requestCode: generateRequestCode(),
+          };
+    pendingAttemptRef.current = attempt;
 
-    showToast(`Đã tạo hồ sơ tư vấn sự kiện mã ${record.requestCode}!`, 'success');
-    navigate(`/yeu-cau/${record.requestCode}`);
+    submittingRef.current = true;
+    setSubmitStatus('submitting');
+    setSubmitError(null);
+
+    try {
+      const record = await submitOrderRequest({
+        idempotencyKey: attempt.idempotencyKey,
+        requestCode: attempt.requestCode,
+        requestType: 'event_consultation',
+        customer: { name: name.trim(), phone: phone.trim() },
+        contactChannel,
+        fulfillment: {
+          type: 'delivery',
+          address: 'Trao đổi chi tiết địa điểm sự kiện qua chat',
+          requestedDate: eventDate,
+          requestedTimeSlot: 'Thỏa thuận theo lịch tiệc',
+        },
+        customerNote: `[Tư vấn bánh tiệc / sự kiện] Quy mô: ${guestCount}. Yêu cầu: ${eventNote.trim() || 'Tư vấn mẫu bánh cưới / tiệc nhiều tầng.'}`,
+        items: [],
+      });
+
+      pendingAttemptRef.current = null;
+      setSubmitStatus('success');
+      showToast(`Đã tạo hồ sơ tư vấn sự kiện mã ${record.requestCode}!`, 'success');
+      navigate(`/yeu-cau/${record.requestCode}`);
+    } catch (err) {
+      const message =
+        err instanceof OrderSubmissionError
+          ? err.userMessage
+          : 'Chưa thể lưu hồ sơ tư vấn sự kiện vào hệ thống. Thông tin của bạn vẫn được giữ nguyên — vui lòng bấm Thử gửi lại.';
+      setSubmitStatus('error');
+      setSubmitError(message);
+      showToast(message, 'error');
+    } finally {
+      submittingRef.current = false;
+    }
+  };
+
+  const handleSubmitEventRequest = (e: React.FormEvent) => {
+    e.preventDefault();
+    void executeEventRequest();
   };
 
   if (mode === 'policy') {
@@ -1167,13 +1224,45 @@ export function PolicyAndContactPage({ mode }: PolicyAndContactPageProps) {
                 />
               </div>
 
+              {submitStatus === 'error' && submitError && (
+                <div
+                  role="alert"
+                  className="rounded-2xl bg-red-50 border border-red-200 p-4 text-xs text-red-900 space-y-2"
+                >
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    <p className="leading-relaxed">{submitError}</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void executeEventRequest()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-brand-blue text-white text-xs font-bold hover:bg-brand-pink transition-colors disabled:opacity-60"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Thử gửi lại</span>
+                  </button>
+                </div>
+              )}
+
               <motion.button
                 type="submit"
-                whileTap={{ scale: 0.98 }}
-                className="inline-flex items-center gap-2 px-7 py-4 rounded-full bg-brand-blue text-white text-sm font-extrabold hover:bg-brand-pink transition-colors shadow-sm"
+                disabled={submitting}
+                aria-busy={submitting}
+                whileTap={submitting ? undefined : { scale: 0.98 }}
+                className="inline-flex items-center gap-2 px-7 py-4 rounded-full bg-brand-blue text-white text-sm font-extrabold hover:bg-brand-pink disabled:opacity-60 disabled:cursor-not-allowed transition-colors shadow-sm"
               >
-                <CheckCircle2 className="w-4 h-4 text-brand-lime" />
-                <span>Gửi yêu cầu tư vấn & nhận mã hồ sơ</span>
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-brand-lime" />
+                    <span>Đang gửi yêu cầu...</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4 text-brand-lime" />
+                    <span>Gửi yêu cầu tư vấn & nhận mã hồ sơ</span>
+                  </>
+                )}
               </motion.button>
             </form>
           </EditorialReveal>

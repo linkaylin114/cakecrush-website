@@ -9,6 +9,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   setDoc,
   updateDoc,
   where,
@@ -59,7 +60,11 @@ import {
   DEFAULT_SOCIAL_SETTINGS,
 } from '../data/collectionsStore';
 import { SURFACE_DECOR_ELEMENTS } from '../data/masterPricing';
-import { maskPhoneNumber } from './requestStore';
+import {
+  generateRequestCode,
+  maskPhoneNumber,
+  rebuildOrderRequestWithCode,
+} from './requestStore';
 
 // ============================================================================
 // UTILITY HELPERS
@@ -893,6 +898,7 @@ export function buildSanitizedReceipt(record: OrderRequest): SanitizedOrderRecei
       : undefined;
   return stripUndefined({
     requestCode: record.requestCode,
+    idempotencyKey: record.idempotencyKey,
     confirmedOrderCode: record.confirmedOrderCode,
     requestType: record.requestType,
     customerDisplayName: record.customer.name,
@@ -907,6 +913,7 @@ export function buildSanitizedReceipt(record: OrderRequest): SanitizedOrderRecei
         : 'Giao tận nơi (địa chỉ đã gửi riêng tới sale)',
     items: record.items,
     estimatedTotalVnd: record.estimatedTotalVnd,
+    fromTotalVnd: record.fromTotalVnd,
     latestQuote,
     pricingStatus: record.pricingStatus,
     reviewStatus: record.reviewStatus,
@@ -935,42 +942,295 @@ export function inferBranchIdFromRequest(
   return '';
 }
 
+export type OrderSubmissionErrorCode =
+  | 'validation'
+  | 'network'
+  | 'permission'
+  | 'payload_too_large'
+  | 'collision_exhausted'
+  | 'unknown';
+
+export class OrderRequestCollisionError extends Error {
+  readonly requestCode: string;
+
+  constructor(requestCode: string) {
+    super(`Request code collision detected for ${requestCode}`);
+    this.name = 'OrderRequestCollisionError';
+    this.requestCode = requestCode;
+  }
+}
+
+export class OrderSubmissionError extends Error {
+  readonly code: OrderSubmissionErrorCode;
+  readonly userMessage: string;
+  readonly cause?: unknown;
+
+  constructor(code: OrderSubmissionErrorCode, userMessage: string, cause?: unknown) {
+    super(userMessage);
+    this.name = 'OrderSubmissionError';
+    this.code = code;
+    this.userMessage = userMessage;
+    this.cause = cause;
+  }
+}
+
+const VALID_DOC_ID_REGEX = /^[a-zA-Z0-9._:@+-]+$/;
+const MAX_COLLISION_RETRIES = 5;
+const MAX_FIRESTORE_DOC_BYTES = 950_000;
+
+export function validateOrderRequestPayload(record: OrderRequest): void {
+  if (!record.requestCode || record.requestCode.length > 128 || !VALID_DOC_ID_REGEX.test(record.requestCode)) {
+    throw new OrderSubmissionError(
+      'validation',
+      'Mã yêu cầu không hợp lệ. Vui lòng thử gửi lại.'
+    );
+  }
+  if (!record.idempotencyKey || record.idempotencyKey.length > 128) {
+    throw new OrderSubmissionError(
+      'validation',
+      'Thiếu mã định danh chống trùng lặp. Vui lòng thử gửi lại.'
+    );
+  }
+  if (!record.customer.name.trim() || record.customer.name.trim().length > 140) {
+    throw new OrderSubmissionError(
+      'validation',
+      'Họ tên khách hàng không hợp lệ (tối đa 140 ký tự).'
+    );
+  }
+  if (!record.customer.phone.trim() || record.customer.phone.trim().length > 40) {
+    throw new OrderSubmissionError(
+      'validation',
+      'Số điện thoại liên hệ không hợp lệ.'
+    );
+  }
+  if (!record.fulfillment.requestedDate || record.fulfillment.requestedDate.length > 40) {
+    throw new OrderSubmissionError(
+      'validation',
+      'Ngày nhận bánh chưa hợp lệ. Vui lòng kiểm tra lại.'
+    );
+  }
+  if (!record.fulfillment.requestedTimeSlot || record.fulfillment.requestedTimeSlot.length > 80) {
+    throw new OrderSubmissionError(
+      'validation',
+      'Khung giờ nhận bánh chưa hợp lệ. Vui lòng kiểm tra lại.'
+    );
+  }
+  if (record.items.length > 30) {
+    throw new OrderSubmissionError(
+      'validation',
+      'Một yêu cầu hỗ trợ tối đa 30 sản phẩm. Vui lòng tách thành 2 yêu cầu giúp Cake Crush.'
+    );
+  }
+  const approxSize = JSON.stringify(record).length;
+  if (approxSize > MAX_FIRESTORE_DOC_BYTES) {
+    throw new OrderSubmissionError(
+      'payload_too_large',
+      'Dữ liệu yêu cầu vượt quá giới hạn lưu trữ (thường do ảnh tham khảo quá nặng). Vui lòng giảm dung lượng ảnh và thử lại.'
+    );
+  }
+}
+
+export function classifyOrderSubmissionError(error: unknown): OrderSubmissionError {
+  if (error instanceof OrderSubmissionError) {
+    return error;
+  }
+
+  const firebaseCode =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '')
+      : '';
+  const message = error instanceof Error ? error.message : String(error || '');
+  const lowerMsg = message.toLowerCase();
+
+  if (
+    firebaseCode === 'unavailable' ||
+    firebaseCode === 'deadline-exceeded' ||
+    firebaseCode === 'aborted' ||
+    firebaseCode === 'failed-precondition' ||
+    firebaseCode === 'network-request-failed' ||
+    lowerMsg.includes('offline') ||
+    lowerMsg.includes('network') ||
+    lowerMsg.includes('unavailable') ||
+    lowerMsg.includes('timed out')
+  ) {
+    return new OrderSubmissionError(
+      'network',
+      'Không thể kết nối tới máy chủ Cake Crush. Giỏ bánh và thông tin của bạn vẫn được giữ nguyên — vui lòng kiểm tra kết nối mạng và bấm Thử gửi lại.',
+      error
+    );
+  }
+
+  if (firebaseCode === 'invalid-argument' || firebaseCode === 'resource-exhausted') {
+    return new OrderSubmissionError(
+      'payload_too_large',
+      'Dữ liệu yêu cầu vượt quá giới hạn lưu trữ hoặc không hợp lệ (có thể do ảnh tham khảo quá lớn). Giỏ bánh vẫn được giữ nguyên — vui lòng kiểm tra lại.',
+      error
+    );
+  }
+
+  if (firebaseCode === 'permission-denied') {
+    return new OrderSubmissionError(
+      'permission',
+      'Hệ thống không thể xác thực dữ liệu yêu cầu lúc này. Giỏ bánh và thông tin của bạn vẫn được giữ nguyên — vui lòng kiểm tra lại thông tin và thử gửi lại.',
+      error
+    );
+  }
+
+  return new OrderSubmissionError(
+    'unknown',
+    'Chưa thể lưu yêu cầu đặt bánh vào hệ thống. Giỏ bánh và thông tin của bạn vẫn được giữ nguyên — vui lòng bấm Thử gửi lại.',
+    error
+  );
+}
+
+export interface AtomicOrderWriteAdapter {
+  runAtomicCreate: (params: {
+    requestCode: string;
+    fullPayload: OrderRequest;
+    receiptPayload: SanitizedOrderReceipt;
+  }) => Promise<{ alreadyPersisted: boolean }>;
+}
+
+const defaultFirestoreOrderWriteAdapter: AtomicOrderWriteAdapter = {
+  async runAtomicCreate({ requestCode, fullPayload, receiptPayload }) {
+    const orderRef = doc(db, 'orderRequests', requestCode);
+    const receiptRef = doc(db, 'orderRequestReceipts', requestCode);
+
+    return runTransaction(db, async (tx) => {
+      // orderRequestReceipts/{requestCode} allows single-doc get for all clients
+      // (orderRequests/{requestCode} is private staff-only read).
+      const existingReceiptSnap = await tx.get(receiptRef);
+
+      if (existingReceiptSnap.exists()) {
+        const existingReceipt = existingReceiptSnap.data() as SanitizedOrderReceipt;
+        if (
+          existingReceipt.idempotencyKey &&
+          existingReceipt.idempotencyKey === fullPayload.idempotencyKey
+        ) {
+          // Idempotent retry: the exact same logical request already committed in Firestore.
+          return { alreadyPersisted: true };
+        }
+        // Genuine requestCode collision with a different customer request: abort without overwriting.
+        throw new OrderRequestCollisionError(requestCode);
+      }
+
+      // Atomic dual write: both orderRequests and orderRequestReceipts commit together or neither does.
+      tx.set(orderRef, fullPayload);
+      tx.set(receiptRef, receiptPayload);
+      return { alreadyPersisted: false };
+    });
+  },
+};
+
+export interface CreateOrderRequestResult {
+  record: OrderRequest;
+  alreadyPersisted: boolean;
+}
+
 export async function createOrderRequestInFirestore(
   record: OrderRequest,
-  branches: BranchRecord[] = buildDefaultBranches()
-): Promise<void> {
-  const nowIso = new Date().toISOString();
-  const assignedBranchId = inferBranchIdFromRequest(record, branches);
-  const fullPayload = stripUndefined({
-    ...record,
-    assignedBranchId,
-    reviewStatus: 'awaiting_sales_review' as ReviewStatus,
-    confirmedOrderCode: '',
-    updatedAt: nowIso,
-  });
-  const receiptPayload = buildSanitizedReceipt(fullPayload);
+  branches: BranchRecord[] = buildDefaultBranches(),
+  options?: {
+    adapter?: AtomicOrderWriteAdapter;
+    codeGenerator?: () => string;
+    maxCollisionRetries?: number;
+  }
+): Promise<CreateOrderRequestResult> {
+  const adapter = options?.adapter ?? defaultFirestoreOrderWriteAdapter;
+  const codeGenerator = options?.codeGenerator ?? generateRequestCode;
+  const maxCollisionRetries = options?.maxCollisionRetries ?? MAX_COLLISION_RETRIES;
 
+  let candidate = record;
+
+  for (let attempt = 0; attempt <= maxCollisionRetries; attempt += 1) {
+    const nowIso = new Date().toISOString();
+    const assignedBranchId = inferBranchIdFromRequest(candidate, branches);
+    const fullPayload: OrderRequest = stripUndefined({
+      ...candidate,
+      assignedBranchId,
+      reviewStatus: 'awaiting_sales_review' as ReviewStatus,
+      confirmedOrderCode: '',
+      updatedAt: nowIso,
+    });
+
+    validateOrderRequestPayload(fullPayload);
+    const receiptPayload = buildSanitizedReceipt(fullPayload);
+
+    try {
+      const result = await adapter.runAtomicCreate({
+        requestCode: fullPayload.requestCode,
+        fullPayload,
+        receiptPayload,
+      });
+      return {
+        record: fullPayload,
+        alreadyPersisted: result.alreadyPersisted,
+      };
+    } catch (error) {
+      if (error instanceof OrderRequestCollisionError) {
+        if (attempt < maxCollisionRetries) {
+          // Regenerate only requestCode while keeping the exact same idempotencyKey and payload.
+          candidate = rebuildOrderRequestWithCode(candidate, codeGenerator());
+          continue;
+        }
+        throw new OrderSubmissionError(
+          'collision_exhausted',
+          'Không thể cấp mã yêu cầu duy nhất lúc này. Giỏ bánh và thông tin của bạn vẫn được giữ nguyên — vui lòng bấm Thử gửi lại.',
+          error
+        );
+      }
+
+      const classified = classifyOrderSubmissionError(error);
+      console.error(
+        'Firestore order submission failed:',
+        formatFirestoreError(error, OperationType.CREATE, `orderRequests/${fullPayload.requestCode}`)
+      );
+      throw classified;
+    }
+  }
+
+  throw new OrderSubmissionError(
+    'collision_exhausted',
+    'Không thể cấp mã yêu cầu duy nhất lúc này. Vui lòng bấm Thử gửi lại.'
+  );
+}
+
+export type SanitizedReceiptFetchResult =
+  | { status: 'found'; receipt: SanitizedOrderReceipt }
+  | { status: 'not_found' }
+  | { status: 'error'; message: string };
+
+export async function fetchSanitizedReceiptWithStatus(
+  requestCode: string
+): Promise<SanitizedReceiptFetchResult> {
+  const code = requestCode.trim().toUpperCase();
+  if (!code || !VALID_DOC_ID_REGEX.test(code)) {
+    return { status: 'not_found' };
+  }
   try {
-    await setDoc(doc(db, 'orderRequests', record.requestCode), fullPayload);
-    await setDoc(doc(db, 'orderRequestReceipts', record.requestCode), receiptPayload);
+    const snap = await getDoc(doc(db, 'orderRequestReceipts', code));
+    if (!snap.exists()) {
+      return { status: 'not_found' };
+    }
+    return { status: 'found', receipt: snap.data() as SanitizedOrderReceipt };
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `orderRequests/${record.requestCode}`);
+    console.warn(
+      'Receipt lookup error:',
+      formatFirestoreError(error, OperationType.GET, `orderRequestReceipts/${code}`)
+    );
+    return {
+      status: 'error',
+      message:
+        'Không thể tải thông tin phiếu yêu cầu từ hệ thống lúc này. Vui lòng kiểm tra mạng và thử tải lại.',
+    };
   }
 }
 
 export async function fetchSanitizedReceipt(
   requestCode: string
 ): Promise<SanitizedOrderReceipt | null> {
-  const code = requestCode.trim().toUpperCase();
-  if (!code) return null;
-  try {
-    const snap = await getDoc(doc(db, 'orderRequestReceipts', code));
-    if (!snap.exists()) return null;
-    return snap.data() as SanitizedOrderReceipt;
-  } catch (error) {
-    console.warn('Receipt lookup error:', formatFirestoreError(error, OperationType.GET, `orderRequestReceipts/${code}`));
-    return null;
-  }
+  const result = await fetchSanitizedReceiptWithStatus(requestCode);
+  return result.status === 'found' ? result.receipt : null;
 }
 
 export async function updateReceiptHandoffInFirestore(

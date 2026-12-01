@@ -1,18 +1,26 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowLeft,
   CalendarClock,
   CheckCircle2,
+  Loader2,
   MapPin,
   MessageCircle,
+  RefreshCw,
   Truck,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ContactChannel, FulfillmentType } from '../types/cake';
 import { formatVnd } from '../services/pricingAdapter';
-import { CONTACT_CHANNEL_LABELS, summarizeCartPricing } from '../services/requestStore';
+import {
+  CONTACT_CHANNEL_LABELS,
+  generateIdempotencyKey,
+  generateRequestCode,
+  summarizeCartPricing,
+} from '../services/requestStore';
+import { OrderSubmissionError } from '../services/firestoreSync';
 import { STORE_BRANCHES } from '../data/readyCakes';
 import {
   EditorialReveal,
@@ -51,10 +59,14 @@ export function SubmitRequestPage() {
       item.config.desiredFulfillment
   );
 
-  // Stable idempotency key per checkout form session (Spec §8.6)
-  const [idempotencyKey] = useState(
-    () => `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  );
+  // Track logical attempt so retrying the same failed submission keeps the exact same idempotencyKey & requestCode,
+  // while editing the payload mints a fresh attempt identity.
+  const pendingAttemptRef = useRef<{
+    signature: string;
+    idempotencyKey: string;
+    requestCode: string;
+  } | null>(null);
+  const submittingRef = useRef(false);
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -77,7 +89,9 @@ export function SubmitRequestPage() {
   const [customerNote, setCustomerNote] = useState('');
   const [agreed, setAgreed] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [submitting, setSubmitting] = useState(false);
+  const [submitStatus, setSubmitStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const submitting = submitStatus === 'submitting';
 
   const availableTimeSlots = useMemo(() => {
     const base = [...TIME_SLOTS];
@@ -134,33 +148,85 @@ export function SubmitRequestPage() {
     return Object.keys(next).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (submitting) return;
+  const buildDraftSignature = (): string =>
+    JSON.stringify({
+      name: name.trim(),
+      phone: phone.trim(),
+      contactChannel,
+      fulfillmentType,
+      branch: fulfillmentType === 'pickup' ? branch : '',
+      address: fulfillmentType === 'delivery' ? address.trim() : '',
+      requestedDate,
+      requestedTimeSlot,
+      customerNote: customerNote.trim(),
+      items: cart.map((item) => ({
+        id: item.id,
+        qty: item.qty,
+        config: item.config,
+        quote: item.quote,
+      })),
+    });
+
+  const executeSubmission = async () => {
+    if (submittingRef.current) return;
     if (!validate()) {
       showToast('Vui lòng kiểm tra lại các thông tin còn thiếu.', 'error');
       return;
     }
 
-    setSubmitting(true);
-    const record = submitOrderRequest({
-      idempotencyKey,
-      requestType: 'standard',
-      customer: { name, phone },
-      contactChannel,
-      fulfillment: {
-        type: fulfillmentType,
-        branch: fulfillmentType === 'pickup' ? branch : undefined,
-        address: fulfillmentType === 'delivery' ? address.trim() : undefined,
-        requestedDate,
-        requestedTimeSlot,
-      },
-      customerNote,
-      items: cart,
-    });
+    const signature = buildDraftSignature();
+    const attempt =
+      pendingAttemptRef.current && pendingAttemptRef.current.signature === signature
+        ? pendingAttemptRef.current
+        : {
+            signature,
+            idempotencyKey: generateIdempotencyKey('req'),
+            requestCode: generateRequestCode(),
+          };
+    pendingAttemptRef.current = attempt;
 
-    showToast(`Đã ghi nhận yêu cầu mã ${record.requestCode}!`, 'success');
-    navigate(`/yeu-cau/${record.requestCode}`);
+    submittingRef.current = true;
+    setSubmitStatus('submitting');
+    setSubmitError(null);
+
+    try {
+      const record = await submitOrderRequest({
+        idempotencyKey: attempt.idempotencyKey,
+        requestCode: attempt.requestCode,
+        requestType: 'standard',
+        customer: { name: name.trim(), phone: phone.trim() },
+        contactChannel,
+        fulfillment: {
+          type: fulfillmentType,
+          branch: fulfillmentType === 'pickup' ? branch : undefined,
+          address: fulfillmentType === 'delivery' ? address.trim() : undefined,
+          requestedDate,
+          requestedTimeSlot,
+        },
+        customerNote: customerNote.trim() || undefined,
+        items: cart,
+      });
+
+      pendingAttemptRef.current = null;
+      setSubmitStatus('success');
+      showToast(`Đã ghi nhận yêu cầu mã ${record.requestCode}!`, 'success');
+      navigate(`/yeu-cau/${record.requestCode}`);
+    } catch (err) {
+      const message =
+        err instanceof OrderSubmissionError
+          ? err.userMessage
+          : 'Chưa thể lưu yêu cầu đặt bánh vào hệ thống. Giỏ bánh và thông tin của bạn vẫn được giữ nguyên — vui lòng bấm Thử gửi lại.';
+      setSubmitStatus('error');
+      setSubmitError(message);
+      showToast(message, 'error');
+    } finally {
+      submittingRef.current = false;
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void executeSubmission();
   };
 
   return (
@@ -504,14 +570,45 @@ export function SubmitRequestPage() {
                   )}
                 </div>
 
+                {submitStatus === 'error' && submitError && (
+                  <div
+                    role="alert"
+                    className="rounded-2xl bg-red-500/20 border border-red-300/45 p-4 text-xs text-white space-y-2.5"
+                  >
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 text-brand-lime shrink-0 mt-0.5" />
+                      <p className="leading-relaxed">{submitError}</p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => void executeSubmission()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white text-brand-blue text-xs font-extrabold hover:bg-brand-lime transition-colors disabled:opacity-60"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Thử gửi lại</span>
+                    </button>
+                  </div>
+                )}
+
                 <motion.button
                   type="submit"
                   disabled={submitting}
-                  whileTap={{ scale: 0.98 }}
-                  className="w-full inline-flex items-center justify-center gap-2 px-6 py-4 rounded-full bg-brand-lime text-brand-blue text-sm font-extrabold hover:bg-brand-lime-hover disabled:opacity-60 transition-colors shadow-sm"
+                  aria-busy={submitting}
+                  whileTap={submitting ? undefined : { scale: 0.98 }}
+                  className="w-full inline-flex items-center justify-center gap-2 px-6 py-4 rounded-full bg-brand-lime text-brand-blue text-sm font-extrabold hover:bg-brand-lime-hover disabled:opacity-60 disabled:cursor-not-allowed transition-colors shadow-sm"
                 >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Gửi yêu cầu đặt bánh</span>
+                  {submitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Đang gửi yêu cầu...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Gửi yêu cầu đặt bánh</span>
+                    </>
+                  )}
                 </motion.button>
 
                 <p className="text-[11px] text-white/70 text-center leading-relaxed">

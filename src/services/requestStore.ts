@@ -104,13 +104,34 @@ export const CONTACT_CHANNEL_LABELS: Record<ContactChannel, string> = {
   instagram: 'Instagram Direct',
 };
 
+const REQUEST_CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+function randomFromAlphabet(length: number): string {
+  const bytes = new Uint8Array(length);
+  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let out = '';
+  for (let i = 0; i < length; i += 1) {
+    out += REQUEST_CODE_ALPHABET[bytes[i] % REQUEST_CODE_ALPHABET.length];
+  }
+  return out;
+}
+
 export function generateRequestCode(): string {
   const now = new Date();
   const yy = String(now.getFullYear()).slice(-2);
   const mm = String(now.getMonth() + 1).padStart(2, '0');
   const dd = String(now.getDate()).padStart(2, '0');
-  const rand = Math.floor(1000 + Math.random() * 9000);
-  return `CC-${yy}${mm}${dd}-${rand}`;
+  return `CC-${yy}${mm}${dd}-${randomFromAlphabet(6)}`;
+}
+
+export function generateIdempotencyKey(prefix = 'req'): string {
+  return `${prefix}-${Date.now().toString(36)}-${randomFromAlphabet(8).toLowerCase()}`;
 }
 
 export function buildSafeChatMessage(request: {
@@ -462,6 +483,8 @@ export function summarizeCartPricing(items: CartItem[]): {
 
 export interface CreateOrderRequestInput {
   idempotencyKey: string;
+  /** Optional pre-allocated code reused across retries of the same failed submission */
+  requestCode?: string;
   requestType?: 'standard' | 'event_consultation';
   customer: { name: string; phone: string };
   contactChannel: ContactChannel;
@@ -478,19 +501,11 @@ export interface CreateOrderRequestInput {
   items: CartItem[];
 }
 
-export function createOrderRequestRecord(
-  existing: OrderRequest[],
-  input: CreateOrderRequestInput
-): { record: OrderRequest; updatedList: OrderRequest[]; deduplicated: boolean } {
-  // Idempotency guard per Spec §8.6
-  const duplicate = existing.find((r) => r.idempotencyKey === input.idempotencyKey);
-  if (duplicate) {
-    return { record: duplicate, updatedList: existing, deduplicated: true };
-  }
-
-  const requestCode = generateRequestCode();
+export function buildOrderRequestRecord(input: CreateOrderRequestInput): OrderRequest {
+  const requestCode = (input.requestCode || generateRequestCode()).trim().toUpperCase();
+  const requestType = input.requestType ?? 'standard';
   const pricingSummary =
-    input.requestType === 'event_consultation'
+    requestType === 'event_consultation'
       ? { status: 'consultation_required' as PricingStatus }
       : summarizeCartPricing(input.items);
 
@@ -503,21 +518,26 @@ export function createOrderRequestRecord(
     pricingStatus: pricingSummary.status,
   });
 
-  const record: OrderRequest = {
+  return {
     requestCode,
-    idempotencyKey: input.idempotencyKey,
-    requestType: input.requestType ?? 'standard',
+    idempotencyKey: input.idempotencyKey.trim(),
+    requestType,
     customer: {
       name: input.customer.name.trim(),
       phone: input.customer.phone.trim(),
     },
     contactChannel: input.contactChannel,
-    fulfillment: input.fulfillment,
+    fulfillment: {
+      ...input.fulfillment,
+      branch: input.fulfillment.branch?.trim() || undefined,
+      address: input.fulfillment.address?.trim() || undefined,
+    },
     assignedBranchId: input.assignedBranchId || '',
     customerNote: input.customerNote?.trim() || undefined,
     eventDetails: input.eventDetails,
     items: input.items,
     estimatedTotalVnd: pricingSummary.estimatedTotalVnd,
+    fromTotalVnd: pricingSummary.fromTotalVnd,
     pricingStatus: pricingSummary.status,
     reviewStatus: 'awaiting_sales_review',
     submittedAt: nowIso,
@@ -528,21 +548,71 @@ export function createOrderRequestRecord(
       provider: input.contactChannel,
       handoffStatus: 'chat_handoff_pending',
       messagePreview,
-      staffLookupPath: `/admin?tab=${input.requestType === 'event_consultation' ? 'events' : 'orders'}&code=${requestCode}`,
+      staffLookupPath: `/admin?tab=${requestType === 'event_consultation' ? 'events' : 'orders'}&code=${requestCode}`,
     },
     statusHistory: [
       { status: 'submitted', at: nowIso, by: 'Hệ thống website' },
       { status: 'awaiting_sales_review', at: nowIso, by: 'Hệ thống website' },
     ],
   };
+}
 
-  const updatedList = [record, ...existing];
+export function rebuildOrderRequestWithCode(
+  record: OrderRequest,
+  nextRequestCode: string
+): OrderRequest {
+  const normalizedCode = nextRequestCode.trim().toUpperCase();
+  const messagePreview = buildSafeChatMessage({
+    requestCode: normalizedCode,
+    items: record.items,
+    requestedDate: record.fulfillment.requestedDate,
+    requestedTimeSlot: record.fulfillment.requestedTimeSlot,
+    pricingStatus: record.pricingStatus,
+  });
+
+  return {
+    ...record,
+    requestCode: normalizedCode,
+    handoff: {
+      ...record.handoff,
+      requestCode: normalizedCode,
+      messagePreview,
+      staffLookupPath: `/admin?tab=${record.requestType === 'event_consultation' ? 'events' : 'orders'}&code=${normalizedCode}`,
+    },
+  };
+}
+
+export function upsertStoredRequest(
+  existing: OrderRequest[],
+  record: OrderRequest
+): OrderRequest[] {
+  const filtered = existing.filter(
+    (r) => r.requestCode !== record.requestCode && r.idempotencyKey !== record.idempotencyKey
+  );
+  const updatedList = [record, ...filtered];
   saveStoredRequests(updatedList);
+  return updatedList;
+}
+
+export function createOrderRequestRecord(
+  existing: OrderRequest[],
+  input: CreateOrderRequestInput
+): { record: OrderRequest; updatedList: OrderRequest[]; deduplicated: boolean } {
+  // Idempotency guard per Spec §8.6
+  const duplicate = existing.find((r) => r.idempotencyKey === input.idempotencyKey);
+  if (duplicate) {
+    return { record: duplicate, updatedList: existing, deduplicated: true };
+  }
+
+  const record = buildOrderRequestRecord(input);
+  const updatedList = upsertStoredRequest(existing, record);
   return { record, updatedList, deduplicated: false };
 }
 
 export function maskPhoneNumber(phone: string): string {
-  const digits = phone.replace(/\s+/g, '');
+  const trimmed = phone.trim();
+  if (trimmed.includes('***')) return trimmed;
+  const digits = trimmed.replace(/\s+/g, '');
   if (digits.length < 6) return '***';
   return `${digits.slice(0, 3)} *** ${digits.slice(-3)}`;
 }

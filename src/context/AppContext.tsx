@@ -1,4 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   CartItem,
   HandoffStatus,
@@ -33,12 +41,13 @@ import {
   saveStoredSocialSettings,
 } from '../data/collectionsStore';
 import {
-  createOrderRequestRecord,
+  buildOrderRequestRecord,
   CreateOrderRequestInput,
   loadStoredCart,
   loadStoredRequests,
   saveStoredCart,
   saveStoredRequests,
+  upsertStoredRequest,
 } from '../services/requestStore';
 import {
   buildDefaultAccessoriesMaster,
@@ -78,9 +87,14 @@ interface AppContextValue {
   removeFromCart: (id: string) => void;
   clearCart: () => void;
   requests: OrderRequest[];
-  submitOrderRequest: (input: CreateOrderRequestInput) => OrderRequest;
+  submitOrderRequest: (input: CreateOrderRequestInput) => Promise<OrderRequest>;
   getRequestByCode: (code: string) => OrderRequest | undefined;
-  updateRequestHandoff: (code: string, status: HandoffStatus, error?: string) => void;
+  updateRequestHandoff: (
+    code: string,
+    status: HandoffStatus,
+    error?: string,
+    fallbackHandoff?: OrderRequest['handoff']
+  ) => void;
   updateRequestStatus: (
     code: string,
     status: ReviewStatus,
@@ -142,6 +156,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [requests, setRequests] = useState<OrderRequest[]>(() => loadStoredRequests());
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+
+  // Deduplicate concurrent or repeated submissions sharing the same idempotencyKey
+  const inFlightSubmissionsRef = useRef<Map<string, Promise<OrderRequest>>>(new Map());
+  const committedSubmissionsRef = useRef<Map<string, OrderRequest>>(new Map());
 
   // Live shared catalog state (initial defaults ensure zero flash before Firestore responds)
   const [branches, setBranches] = useState<BranchRecord[]>(() => buildDefaultBranches());
@@ -271,19 +289,46 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const submitOrderRequest = useCallback(
-    (input: CreateOrderRequestInput): OrderRequest => {
-      const { record, updatedList } = createOrderRequestRecord(requests, input);
-      setRequests(updatedList);
-      if (input.requestType !== 'event_consultation') {
-        clearCart();
+    async (input: CreateOrderRequestInput): Promise<OrderRequest> => {
+      const normalizedKey = input.idempotencyKey.trim();
+
+      // 1. If this exact logical request already succeeded in this session, return it without duplicate write
+      const alreadyCommitted = committedSubmissionsRef.current.get(normalizedKey);
+      if (alreadyCommitted) {
+        return alreadyCommitted;
       }
-      // Persist to shared Firestore (never auto-confirms or deducts inventory)
-      void createOrderRequestInFirestore(record, branches).catch((err) => {
-        console.error('Firestore order submission error:', err);
+
+      // 2. If a submission with this idempotencyKey is already in flight, coalesce onto the same promise
+      const existingInFlight = inFlightSubmissionsRef.current.get(normalizedKey);
+      if (existingInFlight) {
+        return existingInFlight;
+      }
+
+      // 3. Build record purely in memory (DO NOT mutate localStorage or clearCart before Firestore confirms)
+      const candidate = buildOrderRequestRecord({
+        ...input,
+        idempotencyKey: normalizedKey,
       });
-      return record;
+
+      const submissionPromise = (async () => {
+        // Persist atomically to Firestore (orderRequests + orderRequestReceipts; never auto-confirms or deducts inventory)
+        const { record: persisted } = await createOrderRequestInFirestore(candidate, branches);
+
+        // Firestore confirmed persistence -> now safe to cache locally & clear cart
+        committedSubmissionsRef.current.set(persisted.idempotencyKey, persisted);
+        setRequests((prev) => upsertStoredRequest(prev, persisted));
+        if (input.requestType !== 'event_consultation') {
+          clearCart();
+        }
+        return persisted;
+      })().finally(() => {
+        inFlightSubmissionsRef.current.delete(normalizedKey);
+      });
+
+      inFlightSubmissionsRef.current.set(normalizedKey, submissionPromise);
+      return submissionPromise;
     },
-    [requests, clearCart, branches]
+    [clearCart, branches]
   );
 
   const getRequestByCode = useCallback(
@@ -294,29 +339,55 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [requests]
   );
 
-  const updateRequestHandoff = useCallback((code: string, status: HandoffStatus, error?: string) => {
-    let nextHandoff: OrderRequest['handoff'] | undefined;
-    setRequests((prev) => {
-      const next = prev.map((r) => {
-        if (r.requestCode !== code) return r;
-        nextHandoff = {
-          ...r.handoff,
-          handoffStatus: status,
-          lastAttemptAt: new Date().toISOString(),
-          error,
-        };
-        return {
-          ...r,
-          handoff: nextHandoff,
-        };
+  const updateRequestHandoff = useCallback(
+    (
+      code: string,
+      status: HandoffStatus,
+      error?: string,
+      fallbackHandoff?: OrderRequest['handoff']
+    ) => {
+      const nowIso = new Date().toISOString();
+      let nextHandoff: OrderRequest['handoff'] | undefined;
+      setRequests((prev) => {
+        let matched = false;
+        const next = prev.map((r) => {
+          if (r.requestCode !== code) return r;
+          matched = true;
+          nextHandoff = {
+            ...r.handoff,
+            handoffStatus: status,
+            lastAttemptAt: nowIso,
+            error,
+          };
+          return {
+            ...r,
+            handoff: nextHandoff,
+          };
+        });
+        if (matched) {
+          saveStoredRequests(next);
+          return next;
+        }
+        return prev;
       });
-      saveStoredRequests(next);
-      return next;
-    });
-    if (nextHandoff) {
-      void updateReceiptHandoffInFirestore(code, nextHandoff);
-    }
-  }, []);
+
+      const handoffToSync =
+        nextHandoff ??
+        (fallbackHandoff
+          ? {
+              ...fallbackHandoff,
+              handoffStatus: status,
+              lastAttemptAt: nowIso,
+              error,
+            }
+          : undefined);
+
+      if (handoffToSync) {
+        void updateReceiptHandoffInFirestore(code, handoffToSync);
+      }
+    },
+    []
+  );
 
   const updateRequestStatus = useCallback(
     (

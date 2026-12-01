@@ -312,6 +312,7 @@ export interface AuditLogRecord {
 
 export interface SanitizedOrderReceipt {
   requestCode: string;
+  idempotencyKey?: string;
   confirmedOrderCode?: string;
   requestType: 'standard' | 'event_consultation';
   customerDisplayName: string;
@@ -323,6 +324,7 @@ export interface SanitizedOrderReceipt {
   branchLabel: string;
   items: CartItem[];
   estimatedTotalVnd?: number;
+  fromTotalVnd?: number;
   latestQuote?: SalesQuoteRevision;
   pricingStatus: PricingStatus;
   reviewStatus: ReviewStatus;

@@ -230,6 +230,7 @@ export interface OrderRequest {
   items: CartItem[];
   eventDetails?: EventConsultationDetails;
   estimatedTotalVnd?: number;
+  fromTotalVnd?: number;
   finalConfirmedPriceVnd?: number;
   pricingStatus: PricingStatus;
   reviewStatus: ReviewStatus;
