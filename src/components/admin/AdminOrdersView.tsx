@@ -52,6 +52,8 @@ export function AdminOrdersView({
 }: AdminOrdersViewProps) {
   const isEventMode = mode === 'events';
   const canEditQuote = staff.role === 'central_admin' || staff.role === 'branch_manager';
+  // Unassigned requests are routed by Central Admin and Branch Managers (matches Firestore rules).
+  const canSeeUnassigned = staff.role !== 'branch_staff';
 
   const allowedBranches = useMemo(
     () =>
@@ -233,7 +235,7 @@ export function AdminOrdersView({
           </p>
         </div>
 
-        <button
+        {canSeeUnassigned && <button
           type="button"
           onClick={() =>
             setBranchFilter((prev) => (prev === 'unassigned' ? 'all' : 'unassigned'))
@@ -248,7 +250,7 @@ export function AdminOrdersView({
           <span className="font-mono tabular-nums px-1.5 py-0.5 rounded bg-[#FFE6EC] text-[#000F7F]">
             {unassignedCount}
           </span>
-        </button>
+        </button>}
       </div>
 
       {/* Filters Toolbar */}
@@ -272,7 +274,7 @@ export function AdminOrdersView({
             className="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:border-[#000F7F]"
           >
             <option value="all">Tất cả chi nhánh trong quyền</option>
-            <option value="unassigned">Chưa gán chi nhánh</option>
+            {canSeeUnassigned && <option value="unassigned">Chưa gán chi nhánh</option>}
             {allowedBranches.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.shortName}
@@ -700,7 +702,7 @@ export function AdminOrdersView({
                       onChange={(e) => setDraftBranchId(e.target.value)}
                       className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold focus:outline-none focus:border-[#000F7F]"
                     >
-                      <option value="">-- Hàng chờ chưa gán --</option>
+                      {canSeeUnassigned && <option value="">-- Hàng chờ chưa gán --</option>}
                       {allowedBranches.map((b) => (
                         <option key={b.id} value={b.id}>
                           {b.shortName}

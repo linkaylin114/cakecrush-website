@@ -75,6 +75,25 @@ export function getVariantSizes(
   }));
 }
 
+/**
+ * Master price for the variant + size a branch stocks. Used when the inventory
+ * item has no branch price of its own (Branch Staff cannot set one).
+ * `size` may be the stored size value or its display label.
+ */
+export function getMasterSizePriceVnd(
+  product: Pick<Product, 'categoryId' | 'variants'>,
+  selection: { variantId?: string; variantLabel?: string; size?: string }
+): number | null {
+  const variant =
+    product.variants.find((v) => v.id === selection.variantId) ||
+    product.variants.find((v) => v.label === selection.variantLabel);
+  if (!variant || !selection.size) return null;
+  const match = getVariantSizes(product, variant).find(
+    (s) => s.label === selection.size || s.size === selection.size
+  );
+  return match && match.priceVnd > 0 ? match.priceVnd : null;
+}
+
 export function getAvailableDecorTiers(
   categoryId: CategoryId,
   variant: ProductVariantOption

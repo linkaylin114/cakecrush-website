@@ -42,6 +42,7 @@ import {
 } from '../../services/firestoreSync';
 import {
   formatVnd,
+  getMasterSizePriceVnd,
   getProductStartingQuote,
   getVariantSizes,
 } from '../../services/pricingAdapter';
@@ -249,6 +250,13 @@ export function AdminInventoryView({
         ? inv.dailyEstimatedPriceVnd || 250000
         : inv.overridePriceVnd ??
           readyTpl?.priceVnd ??
+          (masterProd
+            ? getMasterSizePriceVnd(masterProd, {
+                variantId: inv.selectedVariantId,
+                variantLabel: inv.selectedVariantLabel,
+                size: inv.selectedSize,
+              })
+            : null) ??
           (masterProd ? getProductStartingQuote(masterProd).fromPriceVnd || 250000 : 250000);
       const categoryLabel = isDaily
         ? catNameMap.get(inv.dailyCategoryId || 'FRESH_CREAM') || 'Bánh trong ngày'
@@ -603,7 +611,8 @@ export function AdminInventoryView({
         selectedVariantLabel: varObj?.label || 'Ổ tròn tiêu chuẩn',
         selectedSize: sizeObj?.label || masterSize,
         selectedFlavor: masterFlavor.trim() || selectedMaster.flavors?.[0] || 'Vani sữa tươi',
-        overridePriceVnd: priceVnd,
+        // Branch Staff cannot set a branch price (Firestore rules); the item then follows the Master price.
+        overridePriceVnd: staff.role === 'branch_staff' ? undefined : priceVnd,
         reason: `Thêm bánh từ Product Master (${varObj?.label || ''} · ${sizeObj?.label || masterSize})`,
       });
       setAddDrawerOpen(false);
@@ -2073,8 +2082,11 @@ export function AdminInventoryView({
                         min={0}
                         step={10000}
                         value={editDailyPriceVnd}
+                        disabled={
+                          staff.role !== 'central_admin' && editingRow.approvalStatus === 'approved'
+                        }
                         onChange={(e) => setEditDailyPriceVnd(Math.max(0, Number(e.target.value)))}
-                        className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono font-bold tabular-nums"
+                        className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono font-bold tabular-nums disabled:bg-slate-100 disabled:text-slate-500"
                       />
                     </div>
                     <div className="sm:col-span-2">

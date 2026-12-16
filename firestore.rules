@@ -85,9 +85,12 @@ service cloud.firestore {
           && branchId in getStaffDoc().branchIds);
     }
 
+    // Unassigned requests ('') hold full customer PII for any branch, so only
+    // Central Admin and Branch Managers may see and route them.
     function canAccessRequestBranch(assignedBranchId) {
       return isCentralAdmin()
-        || (isActiveStaff() && (assignedBranchId == '' || hasBranchAccess(assignedBranchId)));
+        || (isBranchManager() && assignedBranchId == '')
+        || hasBranchAccess(assignedBranchId);
     }
 
     // =========================================================================
@@ -199,6 +202,8 @@ service cloud.firestore {
     function isValidBranchStaffInventoryCreate(data) {
       return isActiveStaff()
         && hasBranchAccess(data.branchId)
+        // Only Branch Managers (and Central Admin) may set a branch price
+        && (isBranchManager() || !('overridePriceVnd' in data))
         && (
           (
             (!('sourceType' in data) || data.sourceType == 'master')
@@ -217,6 +222,7 @@ service cloud.firestore {
         && hasBranchAccess(prev.branchId)
         && data.branchId == prev.branchId
         && data.productId == prev.productId
+        && (isBranchManager() || !data.diff(prev).affectedKeys().hasAny(['overridePriceVnd']))
         && (!('sourceType' in prev) || data.sourceType == prev.sourceType)
         && (
           // Standard branch inventory update (stock, status, branch photo & branch details)

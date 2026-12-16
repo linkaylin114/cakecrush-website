@@ -18,13 +18,15 @@
  *    - Anonymous user getting /orderRequestReceipts/{code} -> ALLOWED (non-PII only).
  *    - Anonymous user listing /orderRequestReceipts -> DENIED.
  *    - Branch manager/staff reading /orderRequests assigned to a different branch -> DENIED.
- *    - Branch manager/staff reading /orderRequests assigned to their branch or unassigned ('') -> ALLOWED.
+ *    - Branch manager/staff reading /orderRequests assigned to their branch -> ALLOWED.
+ *    - Branch manager reading unassigned ('') /orderRequests -> ALLOWED; branch staff -> DENIED.
  *    - Branch staff attempting to mutate quoteHistory or confirmedOrderCode -> DENIED.
  *    - Branch manager updating quoteHistory and reviewStatus on assigned branch request -> ALLOWED.
  *
  * 4. Inventory Scope & Non-Negative Quantities (/branchInventory/{itemId}, /inventoryLogs/{logId}):
  *    - Branch staff updating onHandQty >= 0 for their assigned branch -> ALLOWED.
  *    - Branch staff updating onHandQty < 0 -> DENIED.
+ *    - Branch staff setting or changing overridePriceVnd -> DENIED; branch manager -> ALLOWED.
  *    - Branch staff updating inventory for an unassigned branch -> DENIED.
  *    - Any user updating or deleting /inventoryLogs -> DENIED (immutable).
  *
@@ -47,6 +49,8 @@ export const SECURITY_RULES_TEST_CASES = [
   'deny_branch_staff_update_other_branch_inventory',
   'deny_branch_staff_edit_products_pricing_content',
   'deny_branch_staff_edit_order_quotes',
+  'deny_branch_staff_read_unassigned_order_requests',
+  'deny_branch_staff_set_override_price',
   'allow_branch_manager_edit_assigned_branch_order_quotes',
   'deny_update_delete_audit_and_inventory_logs',
 ] as const;

@@ -69,6 +69,7 @@ import {
   StoreBranch,
 } from '../data/readyCakes';
 import { CATEGORIES } from '../data/catalog';
+import { getMasterSizePriceVnd } from '../services/pricingAdapter';
 
 interface ToastMessage {
   id: string;
@@ -662,6 +663,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             'Bánh tươi có sẵn trong ngày tại cửa hàng.',
           priceVnd:
             rep.overridePriceVnd ||
+            (master &&
+              getMasterSizePriceVnd(master, {
+                variantId: rep.selectedVariantId,
+                variantLabel: rep.selectedVariantLabel,
+                size: rep.selectedSize,
+              })) ||
             master?.readyCakeMeta?.readyPriceVnd ||
             master?.variants?.[0]?.fixedSizes?.[0]?.priceVnd ||
             250000,

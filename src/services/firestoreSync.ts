@@ -2211,26 +2211,34 @@ export function subscribeStaffOperationalData(
   );
 
   // Branch-scoped Order & Event Requests query matching Firestore Rules
+  // (unassigned requests, assignedBranchId '', are for Central Admin and Branch Managers only)
+  const orderBranchIds = [
+    ...(staff.role === 'branch_manager' ? [''] : []),
+    ...(staff.branchIds || []).filter(Boolean),
+  ].slice(0, 10);
   const ordersQuery =
     staff.role === 'central_admin'
       ? query(collection(db, 'orderRequests'), orderBy('submittedAt', 'desc'), limit(200))
-      : query(
-          collection(db, 'orderRequests'),
-          where('assignedBranchId', 'in', Array.from(new Set([...(staff.branchIds || []), ''])).slice(0, 10))
-        );
+      : orderBranchIds.length > 0
+        ? query(collection(db, 'orderRequests'), where('assignedBranchId', 'in', orderBranchIds))
+        : null;
 
-  unsubs.push(
-    onSnapshot(
-      ordersQuery,
-      (snap) => {
-        const rows = snap.docs
-          .map((d) => d.data() as OrderRequest)
-          .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
-        callbacks.onOrderRequests(rows);
-      },
-      (err) => console.warn('orderRequests listener:', formatFirestoreError(err, OperationType.LIST, 'orderRequests'))
-    )
-  );
+  if (ordersQuery) {
+    unsubs.push(
+      onSnapshot(
+        ordersQuery,
+        (snap) => {
+          const rows = snap.docs
+            .map((d) => d.data() as OrderRequest)
+            .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+          callbacks.onOrderRequests(rows);
+        },
+        (err) => console.warn('orderRequests listener:', formatFirestoreError(err, OperationType.LIST, 'orderRequests'))
+      )
+    );
+  } else {
+    callbacks.onOrderRequests([]);
+  }
 
   // Branch-scoped Inventory Logs
   const invLogsQuery =

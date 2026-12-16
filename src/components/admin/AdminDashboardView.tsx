@@ -234,7 +234,9 @@ export function AdminDashboardView({
                   ? 'Tất cả chi nhánh'
                   : 'Tất cả chi nhánh của tôi'}
               </option>
-              <option value="unassigned">Hàng chờ chưa gán chi nhánh</option>
+              {staff.role !== 'branch_staff' && (
+                <option value="unassigned">Hàng chờ chưa gán chi nhánh</option>
+              )}
               {allowedBranches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.shortName}
