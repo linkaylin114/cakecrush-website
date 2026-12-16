@@ -39,8 +39,15 @@ import { OrderRequest } from '../types/cake';
 import {
   resolveOrClaimStaffAccount,
   seedInitialDatabaseIfEmpty,
+  subscribeRolePermissions,
   subscribeStaffOperationalData,
 } from '../services/firestoreSync';
+import {
+  hasPermission,
+  normalizeRolePermissions,
+  PermissionKey,
+  RolePermissionsDocument,
+} from '../config/permissions';
 import { AdminLoginGate } from '../components/admin/AdminLoginGate';
 import { AdminDashboardView, AdminTabKey } from '../components/admin/AdminDashboardView';
 import { AdminOrdersView } from '../components/admin/AdminOrdersView';
@@ -58,21 +65,23 @@ interface NavItem {
   label: string;
   group: 'operations' | 'catalog' | 'system';
   icon: React.ComponentType<{ className?: string }>;
-  centralAdminOnly?: boolean;
+  /** Shown when the role has any of these permissions. */
+  anyOf: PermissionKey[];
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { key: 'dashboard', label: 'Dashboard', group: 'operations', icon: LayoutDashboard },
-  { key: 'orders', label: 'Yêu cầu đặt bánh', group: 'operations', icon: ClipboardList },
-  { key: 'events', label: 'Cake Events', group: 'operations', icon: CalendarHeart },
-  { key: 'inventory', label: 'Tồn kho chi nhánh', group: 'operations', icon: Package },
-  { key: 'products', label: 'Sản phẩm (Master)', group: 'catalog', icon: Cake, centralAdminOnly: true },
-  { key: 'tags', label: 'Product Tags', group: 'catalog', icon: Tag, centralAdminOnly: true },
-  { key: 'collections', label: 'Bộ sưu tập', group: 'catalog', icon: Layers, centralAdminOnly: true },
-  { key: 'config', label: 'Cấu hình & Phụ kiện', group: 'catalog', icon: Settings2, centralAdminOnly: true },
-  { key: 'content', label: 'Nội dung Website', group: 'system', icon: FileText, centralAdminOnly: true },
-  { key: 'media', label: 'Media Library', group: 'system', icon: ImageIcon, centralAdminOnly: true },
-  { key: 'users', label: 'Phân quyền & Audit', group: 'system', icon: Shield, centralAdminOnly: true },
+  { key: 'dashboard', label: 'Dashboard', group: 'operations', icon: LayoutDashboard, anyOf: ['viewDashboard'] },
+  { key: 'orders', label: 'Yêu cầu đặt bánh', group: 'operations', icon: ClipboardList, anyOf: ['viewOrders'] },
+  { key: 'events', label: 'Cake Events', group: 'operations', icon: CalendarHeart, anyOf: ['viewOrders'] },
+  { key: 'inventory', label: 'Tồn kho chi nhánh', group: 'operations', icon: Package,
+    anyOf: ['updateInventory', 'createDailyCakes', 'approveDailyCakes', 'deleteInventory'] },
+  { key: 'products', label: 'Sản phẩm (Master)', group: 'catalog', icon: Cake, anyOf: ['manageProducts'] },
+  { key: 'tags', label: 'Product Tags', group: 'catalog', icon: Tag, anyOf: ['manageTags'] },
+  { key: 'collections', label: 'Bộ sưu tập', group: 'catalog', icon: Layers, anyOf: ['manageCollections'] },
+  { key: 'config', label: 'Cấu hình & Phụ kiện', group: 'catalog', icon: Settings2, anyOf: ['manageConfig'] },
+  { key: 'content', label: 'Nội dung Website', group: 'system', icon: FileText, anyOf: ['manageContent'] },
+  { key: 'media', label: 'Media Library', group: 'system', icon: ImageIcon, anyOf: ['manageMedia'] },
+  { key: 'users', label: 'Phân quyền & Audit', group: 'system', icon: Shield, anyOf: ['viewAllAuditLogs'] },
 ];
 
 export function AdminPage() {
@@ -101,7 +110,15 @@ export function AdminPage() {
 
   const [authLoading, setAuthLoading] = useState(true);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [staff, setStaff] = useState<StaffAccount | null>(null);
+  const [account, setAccount] = useState<StaffAccount | null>(null);
+  const [rolePermissions, setRolePermissions] = useState<RolePermissionsDocument | null>(null);
+  // Signed-in account plus what its role may do (null until permissions have loaded)
+  const staff = useMemo<StaffAccount | null>(() => {
+    if (!account || !rolePermissions) return null;
+    return account.role === 'central_admin'
+      ? account
+      : { ...account, permissions: rolePermissions[account.role] };
+  }, [account, rolePermissions]);
   const [authStatus, setAuthStatus] = useState<'signed_out' | 'authorized' | 'unauthorized' | 'inactive'>('signed_out');
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -128,7 +145,7 @@ export function AdminPage() {
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (!user) {
-        setStaff(null);
+        setAccount(null);
         setAuthStatus('signed_out');
         setAuthLoading(false);
         return;
@@ -165,9 +182,9 @@ export function AdminPage() {
         localStorage.setItem(branchStorageKey, branchId as string);
         setSessionBranchId(branchId);
         // Branch staff only see the branch they signed into for this session.
-        setStaff(isCentral ? account : { ...account, branchIds: [branchId as string] });
+        setAccount(isCentral ? account : { ...account, branchIds: [branchId as string] });
       } else {
-        setStaff(res.account);
+        setAccount(res.account);
       }
       setAuthStatus(res.status);
       setAuthLoading(false);
@@ -190,6 +207,17 @@ export function AdminPage() {
     return () => unsub();
   }, [showToast]);
 
+  // Live role permissions: edits by Central Admin reach signed-in staff right away
+  const accountUid = account?.uid;
+  useEffect(() => {
+    if (!accountUid || authStatus !== 'authorized') return;
+    const unsub = subscribeRolePermissions(setRolePermissions);
+    return () => {
+      unsub();
+      setRolePermissions(null);
+    };
+  }, [accountUid, authStatus]);
+
   // Subscribe to RBAC-scoped Firestore operational collections once staff is authorized
   useEffect(() => {
     if (!staff || authStatus !== 'authorized') return;
@@ -207,18 +235,18 @@ export function AdminPage() {
     return () => unsub();
   }, [staff, authStatus]);
 
-  // Guard non-Central-Admin from viewing Central-Admin-only tabs
+  // Only show tabs the role has permission for
   const visibleNavItems = useMemo(
     () =>
-      NAV_ITEMS.filter((item) => !item.centralAdminOnly || staff?.role === 'central_admin'),
-    [staff?.role]
+      staff ? NAV_ITEMS.filter((item) => item.anyOf.some((key) => hasPermission(staff, key))) : [],
+    [staff]
   );
 
   useEffect(() => {
     if (!staff) return;
     const allowed = visibleNavItems.some((item) => item.key === activeTab);
-    if (!allowed) {
-      setActiveTab('dashboard');
+    if (!allowed && visibleNavItems[0]) {
+      setActiveTab(visibleNavItems[0].key);
     }
   }, [staff, visibleNavItems, activeTab]);
 
@@ -311,7 +339,7 @@ export function AdminPage() {
   if (authLoading || authStatus !== 'authorized' || !staff) {
     return (
       <AdminLoginGate
-        loading={authLoading}
+        loading={authLoading || (authStatus === 'authorized' && !!account)}
         userEmail={firebaseUser?.email}
         status={authStatus === 'authorized' ? 'signed_out' : authStatus}
         signingIn={signingIn}
@@ -324,6 +352,8 @@ export function AdminPage() {
       />
     );
   }
+
+  const canOpenTab = (tab: AdminTabKey) => visibleNavItems.some((item) => item.key === tab);
 
   const pendingOrdersBadge = orderRequests.filter(
     (r) => r.requestType !== 'event_consultation' && r.reviewStatus === 'awaiting_sales_review'
@@ -487,7 +517,7 @@ export function AdminPage() {
             </span>
             <span className="text-slate-300 hidden sm:inline">/</span>
             <span className="text-xs font-extrabold text-[#000F7F] truncate">
-              {visibleNavItems.find((i) => i.key === activeTab)?.label || 'Dashboard'}
+              {visibleNavItems.find((i) => i.key === activeTab)?.label || ''}
             </span>
           </div>
 
@@ -519,7 +549,13 @@ export function AdminPage() {
 
         {/* Active Module Content */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
-          {activeTab === 'dashboard' && (
+          {visibleNavItems.length === 0 && (
+            <p className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-600">
+              Vai trò của bạn chưa được cấp quyền nào. Liên hệ Central Admin để mở quyền.
+            </p>
+          )}
+
+          {activeTab === 'dashboard' && canOpenTab('dashboard') && (
             <AdminDashboardView
               staff={staff}
               branches={branches}
@@ -532,7 +568,7 @@ export function AdminPage() {
             />
           )}
 
-          {activeTab === 'orders' && (
+          {activeTab === 'orders' && canOpenTab('orders') && (
             <AdminOrdersView
               mode="orders"
               staff={staff}
@@ -543,7 +579,7 @@ export function AdminPage() {
             />
           )}
 
-          {activeTab === 'events' && (
+          {activeTab === 'events' && canOpenTab('events') && (
             <AdminOrdersView
               mode="events"
               staff={staff}
@@ -554,7 +590,7 @@ export function AdminPage() {
             />
           )}
 
-          {activeTab === 'inventory' && (
+          {activeTab === 'inventory' && canOpenTab('inventory') && (
             <AdminInventoryView
               staff={staff}
               branches={branches}
@@ -567,7 +603,7 @@ export function AdminPage() {
             />
           )}
 
-          {activeTab === 'products' && staff.role === 'central_admin' && (
+          {activeTab === 'products' && canOpenTab('products') && (
             <AdminProductsView
               staff={staff}
               products={allProducts}
@@ -577,7 +613,7 @@ export function AdminPage() {
             />
           )}
 
-          {activeTab === 'tags' && staff.role === 'central_admin' && (
+          {activeTab === 'tags' && canOpenTab('tags') && (
             <AdminTagsView
               staff={staff}
               tagConfig={tagConfig}
@@ -585,7 +621,7 @@ export function AdminPage() {
             />
           )}
 
-          {activeTab === 'collections' && staff.role === 'central_admin' && (
+          {activeTab === 'collections' && canOpenTab('collections') && (
             <AdminCollectionsView
               staff={staff}
               collections={collections}
@@ -594,7 +630,7 @@ export function AdminPage() {
             />
           )}
 
-          {activeTab === 'config' && staff.role === 'central_admin' && (
+          {activeTab === 'config' && canOpenTab('config') && (
             <AdminConfigAccessoriesView
               staff={staff}
               accessories={accessories}
@@ -603,7 +639,7 @@ export function AdminPage() {
             />
           )}
 
-          {activeTab === 'content' && staff.role === 'central_admin' && (
+          {activeTab === 'content' && canOpenTab('content') && (
             <AdminContentView
               staff={staff}
               publishedContent={siteContent}
@@ -612,7 +648,7 @@ export function AdminPage() {
             />
           )}
 
-          {activeTab === 'media' && staff.role === 'central_admin' && (
+          {activeTab === 'media' && canOpenTab('media') && (
             <AdminMediaView
               staff={staff}
               mediaAssets={mediaAssets}
@@ -620,13 +656,14 @@ export function AdminPage() {
             />
           )}
 
-          {activeTab === 'users' && staff.role === 'central_admin' && (
+          {activeTab === 'users' && canOpenTab('users') && (
             <AdminUsersBranchesView
               staff={staff}
               staffAccounts={staffAccounts}
               staffInvites={staffInvites}
               branches={branches}
               auditLogs={auditLogs}
+              rolePermissions={rolePermissions ?? normalizeRolePermissions()}
               onToast={showToast}
             />
           )}

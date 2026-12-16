@@ -85,12 +85,28 @@ service cloud.firestore {
           && branchId in getStaffDoc().branchIds);
     }
 
-    // Unassigned requests ('') hold full customer PII for any branch, so only
-    // Central Admin and Branch Managers may see and route them.
+    // Per-role permissions edited by Central Admin (rolePermissions/current).
+    // Keys and defaults mirror src/config/permissions.ts. The defaults apply
+    // until a permission has been saved.
+    function rolePermission(key, fallback) {
+      return exists(/databases/$(database)/documents/rolePermissions/current)
+        ? get(/databases/$(database)/documents/rolePermissions/current).data.get([getStaffDoc().role, key], fallback) == true
+        : fallback;
+    }
+
+    function can(key, managerDefault, staffDefault) {
+      return isCentralAdmin()
+        || (isBranchManager() && rolePermission(key, managerDefault))
+        || (isBranchStaff() && rolePermission(key, staffDefault));
+    }
+
+    // Unassigned requests ('') hold full customer PII for any branch, so they
+    // need their own permission.
     function canAccessRequestBranch(assignedBranchId) {
       return isCentralAdmin()
-        || (isBranchManager() && assignedBranchId == '')
-        || hasBranchAccess(assignedBranchId);
+        || (can('viewOrders', true, true)
+          && (hasBranchAccess(assignedBranchId)
+            || (assignedBranchId == '' && can('viewUnassignedOrders', true, false))));
     }
 
     // =========================================================================
@@ -208,11 +224,15 @@ service cloud.firestore {
           (
             (!('sourceType' in data) || data.sourceType == 'master')
             && (!('approvalStatus' in data) || data.approvalStatus == 'approved')
+            && can('updateInventory', true, true)
           )
           || (
             data.sourceType == 'daily_custom'
-            && data.approvalStatus in ['draft', 'pending_approval']
-            && data.isActive == false
+            && can('createDailyCakes', true, true)
+            && (
+              (data.approvalStatus in ['draft', 'pending_approval'] && data.isActive == false)
+              || can('approveDailyCakes', false, false)
+            )
           )
         );
     }
@@ -229,6 +249,7 @@ service cloud.firestore {
           (
             (!('sourceType' in prev) || prev.sourceType == 'master' || prev.approvalStatus == 'approved')
             && (!('approvalStatus' in prev) || data.approvalStatus == prev.approvalStatus)
+            && can('updateInventory', true, true)
             && data.diff(prev).affectedKeys().hasOnly([
               'onHandQty',
               'reservedQty',
@@ -252,6 +273,7 @@ service cloud.firestore {
             && prev.approvalStatus in ['draft', 'pending_approval', 'rejected']
             && data.approvalStatus in ['draft', 'pending_approval']
             && data.isActive == false
+            && can('createDailyCakes', true, true)
             && data.diff(prev).affectedKeys().hasOnly([
               'onHandQty',
               'reservedQty',
@@ -275,7 +297,33 @@ service cloud.firestore {
               'updatedByName'
             ])
           )
+          || (
+            // Approving or rejecting a daily custom cake
+            prev.sourceType == 'daily_custom'
+            && prev.approvalStatus in ['draft', 'pending_approval', 'rejected']
+            && data.approvalStatus in ['approved', 'rejected']
+            && can('approveDailyCakes', false, false)
+            && data.diff(prev).affectedKeys().hasOnly([
+              'isActive',
+              'syncStatus',
+              'approvalStatus',
+              'approvedByName',
+              'approvedAt',
+              'rejectionReason',
+              'updatedAt',
+              'updatedByUid',
+              'updatedByName'
+            ])
+          )
         );
+    }
+
+    function isValidRolePermissions(data) {
+      return data.keys().hasOnly(['id', 'branch_manager', 'branch_staff', 'updatedAt', 'updatedByUid', 'updatedByName'])
+        && data.id == 'current'
+        && data.branch_manager is map && data.branch_manager.size() <= 60
+        && data.branch_staff is map && data.branch_staff.size() <= 60
+        && isNonEmptyString(data.updatedAt, 64);
     }
 
     function isValidInventoryLog(data, logId) {
@@ -460,12 +508,21 @@ service cloud.firestore {
     }
 
     // =========================================================================
+    // ROLE PERMISSIONS — Staff read (to show their tabs), Central Admin writes
+    // =========================================================================
+    match /rolePermissions/current {
+      allow get: if isActiveStaff();
+      allow list, delete: if false;
+      allow create, update: if isCentralAdmin() && isValidRolePermissions(request.resource.data);
+    }
+
+    // =========================================================================
     // PRODUCT MASTER — Public sees published only; Staff sees all; Central Admin writes
     // =========================================================================
     match /products/{productId} {
       allow get, list: if resource.data.status == 'published' || isActiveStaff();
-      allow create, update: if isCentralAdmin() && isValidProduct(request.resource.data, productId);
-      allow delete: if isCentralAdmin();
+      allow create, update: if can('manageProducts', false, false) && isValidProduct(request.resource.data, productId);
+      allow delete: if can('manageProducts', false, false);
     }
 
     // =========================================================================
@@ -473,8 +530,8 @@ service cloud.firestore {
     // =========================================================================
     match /tagConfig/{docId} {
       allow get, list: if true;
-      allow create, update: if isCentralAdmin() && isValidTagConfig(request.resource.data, docId);
-      allow delete: if isCentralAdmin();
+      allow create, update: if can('manageTags', false, false) && isValidTagConfig(request.resource.data, docId);
+      allow delete: if can('manageTags', false, false);
     }
 
     // =========================================================================
@@ -492,7 +549,7 @@ service cloud.firestore {
           isCentralAdmin()
           || isValidBranchStaffInventoryUpdate(request.resource.data, resource.data)
         );
-      allow delete: if isCentralAdmin();
+      allow delete: if hasBranchAccess(resource.data.branchId) && can('deleteInventory', false, false);
     }
 
     match /inventoryLogs/{logId} {
@@ -513,7 +570,7 @@ service cloud.firestore {
         && (
           isCentralAdmin()
           || (
-            isBranchManager()
+            can('quoteOrders', true, false)
             && canAccessRequestBranch(resource.data.assignedBranchId)
             && canAccessRequestBranch(request.resource.data.assignedBranchId)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -531,7 +588,7 @@ service cloud.firestore {
             ])
           )
           || (
-            isBranchStaff()
+            can('updateOrders', true, true)
             && canAccessRequestBranch(resource.data.assignedBranchId)
             && canAccessRequestBranch(request.resource.data.assignedBranchId)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -546,7 +603,8 @@ service cloud.firestore {
             ])
           )
         );
-      allow delete: if isCentralAdmin();
+      allow delete: if canAccessRequestBranch(resource.data.assignedBranchId)
+        && can('deleteOrders', false, false);
     }
 
     // =========================================================================
@@ -565,7 +623,10 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['handoff', 'updatedAt'])
           )
         );
-      allow delete: if isCentralAdmin();
+      // Deleted together with its request
+      allow delete: if isCentralAdmin()
+        || (can('deleteOrders', false, false)
+          && canAccessRequestBranch(get(/databases/$(database)/documents/orderRequests/$(requestCode)).data.assignedBranchId));
     }
 
     // =========================================================================
@@ -573,54 +634,55 @@ service cloud.firestore {
     // =========================================================================
     match /collections/{collectionId} {
       allow get, list: if true;
-      allow create, update: if isCentralAdmin() && isValidCollection(request.resource.data, collectionId);
-      allow delete: if isCentralAdmin();
+      allow create, update: if can('manageCollections', false, false) && isValidCollection(request.resource.data, collectionId);
+      allow delete: if can('manageCollections', false, false);
     }
 
     match /accessories/{accessoryId} {
       allow get, list: if true;
-      allow create, update: if isCentralAdmin() && isValidAccessory(request.resource.data, accessoryId);
-      allow delete: if isCentralAdmin();
+      allow create, update: if can('manageConfig', false, false) && isValidAccessory(request.resource.data, accessoryId);
+      allow delete: if can('manageConfig', false, false);
     }
 
     match /pricingConfig/{docId} {
       allow get, list: if true;
-      allow create, update: if isCentralAdmin() && isValidPricingConfig(request.resource.data, docId);
-      allow delete: if isCentralAdmin();
+      allow create, update: if can('manageConfig', false, false) && isValidPricingConfig(request.resource.data, docId);
+      allow delete: if can('manageConfig', false, false);
     }
 
     match /siteContent/{sectionId} {
       allow get, list: if true;
-      allow create, update: if isCentralAdmin() && isValidSiteContent(request.resource.data, sectionId);
-      allow delete: if isCentralAdmin();
+      allow create, update: if can('manageContent', false, false) && isValidSiteContent(request.resource.data, sectionId);
+      allow delete: if can('manageContent', false, false);
     }
 
     match /siteContentDrafts/{sectionId} {
-      allow get, list: if isCentralAdmin();
-      allow create, update: if isCentralAdmin() && isValidSiteContent(request.resource.data, sectionId);
-      allow delete: if isCentralAdmin();
+      allow get, list: if can('manageContent', false, false);
+      allow create, update: if can('manageContent', false, false) && isValidSiteContent(request.resource.data, sectionId);
+      allow delete: if can('manageContent', false, false);
     }
 
     match /mediaAssets/{assetId} {
       allow get, list: if true;
       allow create: if isValidMediaAsset(request.resource.data, assetId)
         && (
-          isCentralAdmin()
+          can('manageMedia', false, false)
+          || (can('manageProducts', false, false) && request.resource.data.folder == 'products')
           || (
             isActiveStaff()
             && request.resource.data.folder == 'branch_inventory'
             && request.resource.data.uploadedByUid == request.auth.uid
           )
         );
-      allow update: if isCentralAdmin() && isValidMediaAsset(request.resource.data, assetId);
-      allow delete: if isCentralAdmin();
+      allow update: if can('manageMedia', false, false) && isValidMediaAsset(request.resource.data, assetId);
+      allow delete: if can('manageMedia', false, false);
     }
 
     // =========================================================================
     // AUDIT LOGS — Immutable Staff Action Trail
     // =========================================================================
     match /auditLogs/{logId} {
-      allow get, list: if isCentralAdmin()
+      allow get, list: if can('viewAllAuditLogs', false, false)
         || (isActiveStaff() && resource.data.actorUid == request.auth.uid);
       allow create: if isActiveStaff() && isValidAuditLog(request.resource.data, logId);
       allow update, delete: if false;

@@ -8,6 +8,7 @@ import {
   Search,
   Sparkles,
   Store,
+  Trash2,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -17,7 +18,8 @@ import {
   CONTACT_CHANNEL_LABELS,
   REVIEW_STATUS_META,
 } from '../../services/requestStore';
-import { updateOrderRequestByStaff } from '../../services/firestoreSync';
+import { hasPermission } from '../../config/permissions';
+import { deleteOrderRequest, updateOrderRequestByStaff } from '../../services/firestoreSync';
 import { formatVnd } from '../../services/pricingAdapter';
 
 interface AdminOrdersViewProps {
@@ -51,9 +53,10 @@ export function AdminOrdersView({
   onToast,
 }: AdminOrdersViewProps) {
   const isEventMode = mode === 'events';
-  const canEditQuote = staff.role === 'central_admin' || staff.role === 'branch_manager';
-  // Unassigned requests are routed by Central Admin and Branch Managers (matches Firestore rules).
-  const canSeeUnassigned = staff.role !== 'branch_staff';
+  const canEditQuote = hasPermission(staff, 'quoteOrders');
+  const canUpdate = hasPermission(staff, 'updateOrders');
+  const canDelete = hasPermission(staff, 'deleteOrders');
+  const canSeeUnassigned = hasPermission(staff, 'viewUnassignedOrders');
 
   const allowedBranches = useMemo(
     () =>
@@ -204,6 +207,28 @@ export function AdminOrdersView({
       );
     } catch {
       onToast('Không thể cập nhật giá chốt. Vui lòng kiểm tra phân quyền.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteRequest = async () => {
+    if (!selectedRequest || !canDelete) return;
+    const { requestCode, customer } = selectedRequest;
+    if (
+      !window.confirm(
+        `Xoá vĩnh viễn yêu cầu ${requestCode} của ${customer.name}?\nPhiếu theo dõi của khách cũng mất và không khôi phục được.`
+      )
+    ) {
+      return;
+    }
+    setSaving(true);
+    try {
+      await deleteOrderRequest(staff, selectedRequest);
+      setSelectedCode(null);
+      onToast(`Đã xoá yêu cầu ${requestCode}.`, 'success');
+    } catch {
+      onToast('Không thể xoá yêu cầu này. Vui lòng kiểm tra phân quyền.', 'error');
     } finally {
       setSaving(false);
     }
@@ -691,7 +716,10 @@ export function AdminOrdersView({
                   </a>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <fieldset
+                  disabled={!canUpdate}
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs disabled:opacity-70"
+                >
                   <div>
                     <label className="block font-bold text-slate-600 mb-1">
                       <Store className="w-3.5 h-3.5 inline mr-1" />
@@ -766,12 +794,17 @@ export function AdminOrdersView({
                       className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:outline-none focus:border-[#000F7F]"
                     />
                   </div>
-                </div>
+                </fieldset>
 
                 <div className="flex items-center justify-end gap-2">
+                  {!canUpdate && (
+                    <p className="text-xs text-slate-500 mr-auto">
+                      Vai trò của bạn chưa có quyền cập nhật đơn.
+                    </p>
+                  )}
                   <button
                     type="button"
-                    disabled={saving}
+                    disabled={saving || !canUpdate}
                     onClick={handleSaveOperationalUpdate}
                     className="px-4 py-2.5 rounded-xl bg-[#000F7F] text-white text-xs font-bold hover:bg-[#F0547A] disabled:opacity-50 transition-colors"
                   >
@@ -780,7 +813,7 @@ export function AdminOrdersView({
                 </div>
               </div>
 
-              {/* Final Confirmed Price Box (Central Admin & Branch Manager only) */}
+              {/* Final Confirmed Price Box (quoteOrders permission) */}
               <div className="rounded-xl border border-slate-200 p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-extrabold text-[#000F7F]">
@@ -839,7 +872,7 @@ export function AdminOrdersView({
                   </div>
                 ) : (
                   <p className="text-xs text-slate-500 bg-[#FAF8F5] rounded-lg p-3">
-                    Tài khoản Branch Staff chỉ được cập nhật trạng thái xử lý & ghi chú. Việc chốt giá cuối thuộc quyền Branch Manager hoặc Central Admin.
+                    Vai trò của bạn chưa có quyền báo giá và chốt giá. Liên hệ quản lý để chốt giá cuối.
                   </p>
                 )}
 
@@ -907,6 +940,20 @@ export function AdminOrdersView({
                       </div>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {canDelete && (
+                <div className="pt-4 border-t border-slate-200 flex justify-end">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={handleDeleteRequest}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-red-300 bg-white text-red-700 text-xs font-bold hover:bg-red-50 disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Xoá đơn</span>
+                  </button>
                 </div>
               )}
             </div>

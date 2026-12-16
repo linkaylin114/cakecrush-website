@@ -20,6 +20,7 @@ import {
 } from '../../types/admin';
 import { OrderRequest } from '../../types/cake';
 import { EditorialCollection } from '../../types/collections';
+import { hasPermission } from '../../config/permissions';
 import { validateProductForPublish } from '../../services/firestoreSync';
 import { REVIEW_STATUS_META } from '../../services/requestStore';
 
@@ -234,7 +235,7 @@ export function AdminDashboardView({
                   ? 'Tất cả chi nhánh'
                   : 'Tất cả chi nhánh của tôi'}
               </option>
-              {staff.role !== 'branch_staff' && (
+              {hasPermission(staff, 'viewUnassignedOrders') && (
                 <option value="unassigned">Hàng chờ chưa gán chi nhánh</option>
               )}
               {allowedBranches.map((b) => (
@@ -336,7 +337,7 @@ export function AdminDashboardView({
           </p>
         </button>
 
-        {staff.role === 'central_admin' ? (
+        {hasPermission(staff, 'manageProducts') ? (
           <button
             type="button"
             onClick={() => onNavigateTab('products')}

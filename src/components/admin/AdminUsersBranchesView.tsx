@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { History, Plus, Shield, Store, Trash2, UserPlus } from 'lucide-react';
+import { History, ListChecks, Plus, Shield, Store, Trash2, UserPlus } from 'lucide-react';
 import {
   AuditLogRecord,
   BranchRecord,
@@ -16,6 +16,8 @@ import {
   saveStaffInviteByAdmin,
   slugifyId,
 } from '../../services/firestoreSync';
+import { RolePermissionsDocument } from '../../config/permissions';
+import { RolePermissionsEditor } from './RolePermissionsEditor';
 import {
   isValidStaffUsername,
   normalizeStaffUsername,
@@ -28,6 +30,7 @@ interface AdminUsersBranchesViewProps {
   staffInvites: StaffInvite[];
   branches: BranchRecord[];
   auditLogs: AuditLogRecord[];
+  rolePermissions: RolePermissionsDocument;
   onToast: (text: string, tone?: 'info' | 'success' | 'error') => void;
 }
 
@@ -37,9 +40,14 @@ export function AdminUsersBranchesView({
   staffInvites,
   branches,
   auditLogs,
+  rolePermissions,
   onToast,
 }: AdminUsersBranchesViewProps) {
-  const [subTab, setSubTab] = useState<'staff' | 'branches' | 'audit'>('staff');
+  // Other roles only get here to read the audit log
+  const isCentral = staff.role === 'central_admin';
+  const [subTab, setSubTab] = useState<'staff' | 'permissions' | 'branches' | 'audit'>(
+    isCentral ? 'staff' : 'audit'
+  );
 
   // New staff account form: username/password login or Google email invite
   const [accountType, setAccountType] = useState<'password' | 'google'>('password');
@@ -229,15 +237,17 @@ export function AdminUsersBranchesView({
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-extrabold text-[#000F7F] tracking-tight">
-          Tài khoản, Phân quyền chi nhánh & Nhật ký hệ thống
+          {isCentral ? 'Tài khoản, Phân quyền chi nhánh & Nhật ký hệ thống' : 'Nhật ký hệ thống'}
         </h1>
         <p className="text-sm text-slate-500 mt-0.5">
-          Quản lý 3 vai trò (Central Admin, Branch Manager, Branch Staff), gán nhiều chi nhánh cho 1 tài khoản và kiểm tra Audit Log bất biến.
+          {isCentral
+            ? 'Quản lý 3 vai trò (Central Admin, Branch Manager, Branch Staff), gán nhiều chi nhánh cho 1 tài khoản và kiểm tra Audit Log bất biến.'
+            : 'Thao tác của nhân sự trên trang admin. Nhật ký không sửa hoặc xoá được.'}
         </p>
       </div>
 
       {/* Sub-navigation */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3 text-xs font-bold">
+      {isCentral && <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3 text-xs font-bold">
         <button
           type="button"
           onClick={() => setSubTab('staff')}
@@ -248,7 +258,19 @@ export function AdminUsersBranchesView({
           }`}
         >
           <Shield className="w-3.5 h-3.5" />
-          <span>Tài khoản & Phân quyền ({staffAccounts.length})</span>
+          <span>Tài khoản ({staffAccounts.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('permissions')}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl ${
+            subTab === 'permissions'
+              ? 'bg-[#000F7F] text-white'
+              : 'bg-white border border-slate-200 text-slate-600'
+          }`}
+        >
+          <ListChecks className="w-3.5 h-3.5" />
+          <span>Quyền theo vai trò</span>
         </button>
         <button
           type="button"
@@ -274,10 +296,14 @@ export function AdminUsersBranchesView({
           <History className="w-3.5 h-3.5" />
           <span>Audit Log ({auditLogs.length})</span>
         </button>
-      </div>
+      </div>}
+
+      {subTab === 'permissions' && isCentral && (
+        <RolePermissionsEditor staff={staff} rolePermissions={rolePermissions} onToast={onToast} />
+      )}
 
       {/* SUBTAB 1: STAFF & INVITES */}
-      {subTab === 'staff' && (
+      {subTab === 'staff' && isCentral && (
         <div className="space-y-5">
           {/* Invite Form */}
           <form
@@ -370,8 +396,8 @@ export function AdminUsersBranchesView({
                   onChange={(e) => setInviteRole(e.target.value as StaffRole)}
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 bg-white font-semibold"
                 >
-                  <option value="branch_staff">Branch Staff (Kho & xử lý đơn chi nhánh)</option>
-                  <option value="branch_manager">Branch Manager (Kho, đơn & chốt giá)</option>
+                  <option value="branch_staff">Branch Staff</option>
+                  <option value="branch_manager">Branch Manager</option>
                   <option value="central_admin">Central Admin (Toàn quyền hệ thống)</option>
                 </select>
               </div>
@@ -546,7 +572,7 @@ export function AdminUsersBranchesView({
       )}
 
       {/* SUBTAB 2: BRANCHES */}
-      {subTab === 'branches' && (
+      {subTab === 'branches' && isCentral && (
         <div className="space-y-5 text-xs">
           <form
             onSubmit={handleAddBranch}

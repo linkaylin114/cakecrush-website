@@ -15,6 +15,7 @@ import {
   ServingRangeId,
   SweetnessLevel,
 } from '../data/readyCakes';
+import type { PermissionSet } from '../config/permissions';
 import { MomentPhotoItem, SiteSocialSettings } from './collections';
 
 export type StaffRole = 'central_admin' | 'branch_manager' | 'branch_staff';
@@ -34,6 +35,8 @@ export interface StaffAccount {
   active: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Session only, never stored: what this role may do, from rolePermissions/current. */
+  permissions?: PermissionSet;
 }
 
 export interface StaffInvite {

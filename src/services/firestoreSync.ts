@@ -44,6 +44,12 @@ import {
   TagGroupKey,
 } from '../types/admin';
 import { OrderRequest, ReviewStatus, SalesQuoteRevision } from '../types/cake';
+import {
+  hasPermission,
+  normalizeRolePermissions,
+  PermissionSet,
+  RolePermissionsDocument,
+} from '../config/permissions';
 import { EditorialCollection } from '../types/collections';
 import { CAKE_IMAGES, CATEGORIES, PRODUCTS } from '../data/catalog';
 import {
@@ -1281,7 +1287,7 @@ export async function updateOrderRequestByStaff(
   }
 ): Promise<OrderRequest> {
   const nowIso = new Date().toISOString();
-  const isQuoteAllowed = staff.role === 'central_admin' || staff.role === 'branch_manager';
+  const isQuoteAllowed = hasPermission(staff, 'quoteOrders');
 
   const nextStatus: ReviewStatus =
     patch.reviewStatus ??
@@ -1497,11 +1503,11 @@ export async function upsertBranchInventoryItem(
     allowQuickWriting:
       next.allowQuickWriting !== undefined ? next.allowQuickWriting : previous?.allowQuickWriting,
     approvedByName:
-      approvalStatus === 'approved' && sourceType === 'daily_custom' && staff.role === 'central_admin'
+      approvalStatus === 'approved' && sourceType === 'daily_custom' && hasPermission(staff, 'approveDailyCakes')
         ? previous?.approvedByName || staff.displayName
         : previous?.approvedByName,
     approvedAt:
-      approvalStatus === 'approved' && sourceType === 'daily_custom' && staff.role === 'central_admin'
+      approvalStatus === 'approved' && sourceType === 'daily_custom' && hasPermission(staff, 'approveDailyCakes')
         ? previous?.approvedAt || nowIso
         : previous?.approvedAt,
     updatedAt: nowIso,
@@ -1540,7 +1546,7 @@ export async function upsertBranchInventoryItem(
         if (next.dailyTags !== undefined) updateFields.dailyTags = next.dailyTags;
         if (next.allowQuickWriting !== undefined)
           updateFields.allowQuickWriting = next.allowQuickWriting;
-        if (approvalStatus === 'approved' && staff.role === 'central_admin') {
+        if (approvalStatus === 'approved' && previous?.approvalStatus !== 'approved') {
           updateFields.approvedByName = staff.displayName;
           updateFields.approvedAt = nowIso;
         }
@@ -1624,8 +1630,8 @@ export async function reviewDailyBranchCake(
         nextReserved: item.reservedQty,
         reason:
           decision === 'approved'
-            ? `Central Admin duyệt công khai mẫu bánh trong ngày`
-            : `Central Admin từ chối duyệt: ${rejectionReason || 'Cần chỉnh sửa lại'}`,
+            ? `Duyệt công khai mẫu bánh trong ngày`
+            : `Từ chối duyệt: ${rejectionReason || 'Cần chỉnh sửa lại'}`,
         actorUid: staff.uid,
         actorName: staff.displayName,
         createdAt: nowIso,
@@ -2026,6 +2032,96 @@ export async function saveStaffInviteByAdmin(
   }
 }
 
+export async function saveRolePermissions(
+  admin: StaffAccount,
+  permissions: RolePermissionsDocument
+): Promise<void> {
+  try {
+    await setDoc(doc(db, 'rolePermissions', 'current'), {
+      id: 'current',
+      branch_manager: permissions.branch_manager,
+      branch_staff: permissions.branch_staff,
+      updatedAt: new Date().toISOString(),
+      updatedByUid: admin.uid,
+      updatedByName: admin.displayName,
+    });
+    const granted = (set: PermissionSet) =>
+      Object.entries(set)
+        .filter(([, on]) => on)
+        .map(([key]) => key)
+        .join(', ') || 'không có';
+    const summaries = [
+      ['Branch Manager', permissions.branch_manager],
+      ['Branch Staff', permissions.branch_staff],
+    ] as const;
+    for (const [label, set] of summaries) {
+      await writeAuditLog(admin, {
+        action: 'update_role_permissions',
+        entityType: 'staff',
+        entityId: 'rolePermissions',
+        summary: `Lưu quyền ${label}: ${granted(set)}`,
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'rolePermissions/current');
+  }
+}
+
+/** Live role permissions; falls back to the defaults when none are saved or readable. */
+export function subscribeRolePermissions(
+  onChange: (permissions: RolePermissionsDocument) => void
+): () => void {
+  return onSnapshot(
+    doc(db, 'rolePermissions', 'current'),
+    (snap) =>
+      onChange(
+        normalizeRolePermissions(snap.exists() ? (snap.data() as RolePermissionsDocument) : null)
+      ),
+    (err) => {
+      console.warn('rolePermissions listener:', formatFirestoreError(err, OperationType.GET, 'rolePermissions/current'));
+      onChange(normalizeRolePermissions());
+    }
+  );
+}
+
+/** Permanently removes a request and the customer's public receipt. */
+export async function deleteOrderRequest(staff: StaffAccount, order: OrderRequest): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'orderRequests', order.requestCode));
+    batch.delete(doc(db, 'orderRequestReceipts', order.requestCode));
+    await batch.commit();
+    await writeAuditLog(staff, {
+      action: 'delete_order_request',
+      entityType: order.requestType === 'event_consultation' ? 'event_request' : 'order_request',
+      entityId: order.requestCode,
+      branchId: order.assignedBranchId || '',
+      summary: `Xoá vĩnh viễn yêu cầu ${order.requestCode}`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `orderRequests/${order.requestCode}`);
+  }
+}
+
+export async function deleteBranchInventoryItem(
+  staff: StaffAccount,
+  item: BranchInventoryItem,
+  productName: string
+): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'branchInventory', item.id));
+    await writeAuditLog(staff, {
+      action: 'delete_branch_inventory',
+      entityType: 'inventory',
+      entityId: item.id,
+      branchId: item.branchId,
+      summary: `Xoá "${productName}" khỏi tồn kho ${item.branchId} (đang còn ${item.onHandQty})`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `branchInventory/${item.id}`);
+  }
+}
+
 export async function deleteStaffInviteByAdmin(
   admin: StaffAccount,
   email: string
@@ -2211,11 +2307,13 @@ export function subscribeStaffOperationalData(
   );
 
   // Branch-scoped Order & Event Requests query matching Firestore Rules
-  // (unassigned requests, assignedBranchId '', are for Central Admin and Branch Managers only)
-  const orderBranchIds = [
-    ...(staff.role === 'branch_manager' ? [''] : []),
-    ...(staff.branchIds || []).filter(Boolean),
-  ].slice(0, 10);
+  // (assignedBranchId '' = unassigned requests, a separate permission)
+  const orderBranchIds = hasPermission(staff, 'viewOrders')
+    ? [
+        ...(hasPermission(staff, 'viewUnassignedOrders') ? [''] : []),
+        ...(staff.branchIds || []).filter(Boolean),
+      ].slice(0, 10)
+    : [];
   const ordersQuery =
     staff.role === 'central_admin'
       ? query(collection(db, 'orderRequests'), orderBy('submittedAt', 'desc'), limit(200))
@@ -2269,7 +2367,7 @@ export function subscribeStaffOperationalData(
 
   // Audit Logs
   const auditQuery =
-    staff.role === 'central_admin'
+    hasPermission(staff, 'viewAllAuditLogs')
       ? query(collection(db, 'auditLogs'), orderBy('createdAt', 'desc'), limit(150))
       : query(collection(db, 'auditLogs'), where('actorUid', '==', staff.uid));
 
@@ -2313,19 +2411,20 @@ export function subscribeStaffOperationalData(
       );
     }
 
-    if (callbacks.onSiteContentDraft) {
-      unsubs.push(
-        onSnapshot(
-          doc(db, 'siteContentDrafts', 'main'),
-          (snap) => {
-            if (snap.exists()) {
-              callbacks.onSiteContentDraft?.(withSocialDefaults(snap.data() as SiteContentDocument));
-            }
-          },
-          (err) => console.warn('siteContentDrafts listener:', formatFirestoreError(err, OperationType.GET, 'siteContentDrafts/main'))
-        )
-      );
-    }
+  }
+
+  if (callbacks.onSiteContentDraft && hasPermission(staff, 'manageContent')) {
+    unsubs.push(
+      onSnapshot(
+        doc(db, 'siteContentDrafts', 'main'),
+        (snap) => {
+          if (snap.exists()) {
+            callbacks.onSiteContentDraft?.(withSocialDefaults(snap.data() as SiteContentDocument));
+          }
+        },
+        (err) => console.warn('siteContentDrafts listener:', formatFirestoreError(err, OperationType.GET, 'siteContentDrafts/main'))
+      )
+    );
   }
 
   return () => unsubs.forEach((fn) => fn());

@@ -33,7 +33,9 @@ import {
 import { CATEGORIES } from '../../data/catalog';
 import { CategoryId } from '../../types/cake';
 import { READY_CAKES } from '../../data/readyCakes';
+import { hasPermission } from '../../config/permissions';
 import {
+  deleteBranchInventoryItem,
   reviewDailyBranchCake,
   saveMediaAsset,
   slugifyId,
@@ -116,6 +118,14 @@ export function AdminInventoryView({
   tagConfig,
   onToast,
 }: AdminInventoryViewProps) {
+  const canStock = hasPermission(staff, 'updateInventory');
+  const canDaily = hasPermission(staff, 'createDailyCakes');
+  const canApprove = hasPermission(staff, 'approveDailyCakes');
+  const canDelete = hasPermission(staff, 'deleteInventory');
+  // Daily cakes not yet approved belong to the daily-cake permission, everything else to stock.
+  const canEditRow = (row: BranchDisplayRow) =>
+    row.sourceType === 'daily_custom' && row.approvalStatus !== 'approved' ? canDaily : canStock;
+
   const allowedBranches = useMemo(
     () =>
       staff.role === 'central_admin'
@@ -652,7 +662,7 @@ export function AdminInventoryView({
     }
 
     const finalApproval: InventoryApprovalStatus =
-      targetApproval === 'approved' && staff.role !== 'central_admin'
+      targetApproval === 'approved' && !canApprove
         ? 'pending_approval'
         : targetApproval;
 
@@ -761,7 +771,7 @@ export function AdminInventoryView({
   };
 
   const handleReviewDaily = async (decision: 'approved' | 'rejected') => {
-    if (!editingRow?.inv || staff.role !== 'central_admin') return;
+    if (!editingRow?.inv || !canApprove) return;
     setSavingForm(true);
     try {
       await reviewDailyBranchCake(staff, editingRow.inv, decision, rejectReasonInput.trim());
@@ -774,6 +784,27 @@ export function AdminInventoryView({
       );
     } catch {
       onToast('Không thể thực hiện thao tác duyệt.', 'error');
+    } finally {
+      setSavingForm(false);
+    }
+  };
+
+  const handleDeleteRow = async () => {
+    if (!editingRow?.inv || !canDelete) return;
+    if (
+      !window.confirm(
+        `Xoá "${editingRow.name}" khỏi tồn kho ${effectiveBranch?.shortName || ''}?\nSố lượng, ảnh và ghi chú của dòng này sẽ mất và không khôi phục được.`
+      )
+    ) {
+      return;
+    }
+    setSavingForm(true);
+    try {
+      await deleteBranchInventoryItem(staff, editingRow.inv, editingRow.name);
+      setEditingRow(null);
+      onToast(`Đã xoá "${editingRow.name}" khỏi tồn kho.`, 'success');
+    } catch {
+      onToast('Không thể xoá dòng tồn kho này.', 'error');
     } finally {
       setSavingForm(false);
     }
@@ -835,14 +866,14 @@ export function AdminInventoryView({
             <span>Lịch sử ({branchLogs.length})</span>
           </button>
 
-          <button
+          {(canStock || canDaily) && <button
             type="button"
-            onClick={() => openAddDrawer('master')}
+            onClick={() => openAddDrawer(canStock ? 'master' : 'daily')}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#000F7F] text-white text-xs font-bold hover:bg-[#F0547A] transition-colors shadow-xs"
           >
             <Plus className="w-4 h-4" />
             <span>Thêm bánh có sẵn</span>
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -887,7 +918,7 @@ export function AdminInventoryView({
             <Clock className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
               Có <strong>{pendingApprovalCount}</strong> mẫu bánh mới trong ngày tại{' '}
-              <strong>{effectiveBranch?.shortName}</strong> đang chờ Central Admin duyệt trước khi hiển thị công khai.
+              <strong>{effectiveBranch?.shortName}</strong> đang chờ duyệt trước khi hiển thị công khai.
             </span>
           </div>
           <button
@@ -964,7 +995,7 @@ export function AdminInventoryView({
                 </tr>
               ) : (
                 filteredRows.map((row) => {
-                  const isBusy = busyId === row.rowKey;
+                  const isBusy = busyId === row.rowKey || !canEditRow(row);
                   const approvalMeta = APPROVAL_BADGE[row.approvalStatus];
                   const isBlockedByApproval =
                     row.sourceType === 'daily_custom' && row.approvalStatus !== 'approved';
@@ -1212,7 +1243,7 @@ export function AdminInventoryView({
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-[#000F7F] hover:bg-[#000F7F] hover:text-white hover:border-[#000F7F] transition-colors"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
-                          <span>Chỉnh sửa</span>
+                          <span>{canEditRow(row) ? 'Chỉnh sửa' : 'Xem'}</span>
                         </button>
                       </td>
                     </tr>
@@ -1261,8 +1292,9 @@ export function AdminInventoryView({
               <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#FAF8F5] border border-slate-200 text-xs font-bold">
                 <button
                   type="button"
+                  disabled={!canStock}
                   onClick={() => setAddMode('master')}
-                  className={`py-2.5 px-3 rounded-lg transition-colors ${
+                  className={`disabled:opacity-40 py-2.5 px-3 rounded-lg transition-colors ${
                     addMode === 'master'
                       ? 'bg-[#000F7F] text-white shadow-xs'
                       : 'text-slate-600 hover:text-[#000F7F]'
@@ -1272,8 +1304,9 @@ export function AdminInventoryView({
                 </button>
                 <button
                   type="button"
+                  disabled={!canDaily}
                   onClick={() => setAddMode('daily')}
-                  className={`py-2.5 px-3 rounded-lg transition-colors ${
+                  className={`disabled:opacity-40 py-2.5 px-3 rounded-lg transition-colors ${
                     addMode === 'daily'
                       ? 'bg-[#000F7F] text-white shadow-xs'
                       : 'text-slate-600 hover:text-[#000F7F]'
@@ -1827,7 +1860,7 @@ export function AdminInventoryView({
                       <span>Gửi duyệt công khai</span>
                     </button>
 
-                    {staff.role === 'central_admin' && (
+                    {canApprove && (
                       <button
                         type="button"
                         disabled={savingForm}
@@ -1891,14 +1924,14 @@ export function AdminInventoryView({
             </div>
 
             <div className="p-6 space-y-6 flex-1 text-xs">
-              {/* Central Admin Approval Bar for Daily Cakes */}
+              {/* Approval Bar for Daily Cakes */}
               {editingRow.sourceType === 'daily_custom' &&
                 editingRow.approvalStatus !== 'approved' &&
-                staff.role === 'central_admin' && (
+                canApprove && (
                   <div className="rounded-2xl bg-amber-50 border border-amber-300 p-4 space-y-3">
                     <p className="font-extrabold text-amber-950 flex items-center gap-1.5">
                       <ShieldCheck className="w-4 h-4 text-amber-700" />
-                      <span>Phê duyệt mẫu bánh mới trong ngày (Central Admin)</span>
+                      <span>Phê duyệt mẫu bánh mới trong ngày</span>
                     </p>
                     <input
                       type="text"
@@ -1932,7 +1965,7 @@ export function AdminInventoryView({
 
               {editingRow.inv?.rejectionReason && editingRow.approvalStatus === 'rejected' && (
                 <div className="rounded-xl bg-red-50 border border-red-200 p-3.5 text-red-800">
-                  <p className="font-bold">Phản hồi từ Central Admin:</p>
+                  <p className="font-bold">Phản hồi từ người duyệt:</p>
                   <p className="mt-0.5">{editingRow.inv.rejectionReason}</p>
                 </div>
               )}
@@ -2196,7 +2229,19 @@ export function AdminInventoryView({
               </button>
 
               <div className="flex flex-wrap items-center gap-2">
-                {editingRow.sourceType === 'daily_custom' &&
+                {canDelete && editingRow.inv && (
+                  <button
+                    type="button"
+                    disabled={savingForm}
+                    onClick={handleDeleteRow}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-red-300 bg-white text-red-700 text-xs font-bold hover:bg-red-50 disabled:opacity-40"
+                  >
+                    <XCircle className="w-3.5 h-3.5" />
+                    <span>Xoá khỏi tồn kho</span>
+                  </button>
+                )}
+                {canDaily &&
+                  editingRow.sourceType === 'daily_custom' &&
                   (editingRow.approvalStatus === 'draft' || editingRow.approvalStatus === 'rejected') && (
                     <button
                       type="button"
@@ -2211,7 +2256,7 @@ export function AdminInventoryView({
 
                 <button
                   type="button"
-                  disabled={savingForm}
+                  disabled={savingForm || !canEditRow(editingRow)}
                   onClick={() => handleSaveEdit()}
                   className="px-5 py-2.5 rounded-xl bg-[#000F7F] text-white text-xs font-bold hover:bg-[#F0547A] transition-colors disabled:opacity-40"
                 >

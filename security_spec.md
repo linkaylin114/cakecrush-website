@@ -22,3 +22,11 @@
 - Every update restricts mutable fields via `request.resource.data.diff(resource.data).affectedKeys().hasOnly([...])`.
 - `inventoryLogs` and `auditLogs` are append-only (`allow update, delete: if false`).
 - Self-privilege escalation is impossible: a user can only self-create `/staffAccounts/{uid}` if they are the bootstrap admin login OR they hold an active `/staffInvites/{email}` document whose `role` and `branchIds` match the created document exactly.
+
+## Editable role permissions (`rolePermissions/current`)
+
+Central Admin ticks what `branch_manager` and `branch_staff` may do (Admin › Phân quyền & Audit › Quyền theo vai trò). The role descriptions above are the defaults, used until a matrix is saved. `firestore.rules` enforces every key through `can(key, managerDefault, staffDefault)`; keys and defaults must match `src/config/permissions.ts`.
+
+- Branch scope always applies: a ticked permission never reaches another branch's orders or inventory.
+- Not editable, always Central Admin only: staff accounts, invites, branches, and `rolePermissions` itself.
+- `viewDashboard` only hides the tab; the dashboard has no data of its own.
