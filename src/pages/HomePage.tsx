@@ -466,7 +466,7 @@ export function HomePage() {
                   </svg>
 
                   <span className="font-display text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.2em] text-brand-blue/85 whitespace-nowrap">
-                    {itemIdx % 2 === 0 ? 'CAKE CRUSH' : 'MADE FOR YOUR MOMENTS'}
+                    {itemIdx % 2 === 0 ? 'CAKE CRUSH' : 'OUR CAKES, YOUR CRUSH!'}
                   </span>
 
                   <svg
