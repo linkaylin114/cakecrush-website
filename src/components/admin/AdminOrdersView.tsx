@@ -76,7 +76,8 @@ export function AdminOrdersView({
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selectedCode, setSelectedCode] = useState<string | null>(initialSelectedCode || null);
 
-  // Drawer editable fields
+  // Drawer editable fields; draftCode is the order they were loaded from
+  const [draftCode, setDraftCode] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [draftStatus, setDraftStatus] = useState<ReviewStatus>('awaiting_sales_review');
   const [draftBranchId, setDraftBranchId] = useState<string>('');
@@ -140,8 +141,8 @@ export function AdminOrdersView({
     [orders, selectedCode]
   );
 
-  const openDrawer = (req: OrderRequest) => {
-    setSelectedCode(req.requestCode);
+  const loadDrafts = (req: OrderRequest) => {
+    setDraftCode(req.requestCode);
     setDraftStatus(req.reviewStatus);
     setDraftBranchId(req.assignedBranchId || '');
     setDraftSaleName(req.assignedSaleName || staff.displayName);
@@ -154,6 +155,18 @@ export function AdminOrdersView({
     setDraftFinalPrice(latestQuotePrice ? String(latestQuotePrice) : '');
     setDraftQuoteReason('');
   };
+
+  const openDrawer = (req: OrderRequest) => {
+    setSelectedCode(req.requestCode);
+    loadDrafts(req);
+  };
+
+  // Orders opened from the Dashboard or a ?code= link skip openDrawer, and may arrive
+  // from Firestore later. Load their values before the drawer renders, otherwise
+  // saving would overwrite the order with the form defaults.
+  if (selectedRequest && draftCode !== selectedRequest.requestCode) {
+    loadDrafts(selectedRequest);
+  }
 
   const handleSaveOperationalUpdate = async () => {
     if (!selectedRequest) return;
