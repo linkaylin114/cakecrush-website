@@ -445,37 +445,6 @@ service cloud.firestore {
         && isNonEmptyString(data.createdAt, 64);
     }
 
-    function isValidNewsPost(data, slug) {
-      return slug.matches('^[a-z0-9]+(-[a-z0-9]+)*$') && slug.size() <= 100
-        && data.keys().hasOnly(['slug', 'title', 'excerpt', 'content', 'category', 'coverImage', 'coverAlt',
-          'focusKeyword', 'seoTitle', 'seoDescription', 'author', 'status', 'highlight', 'publishedAt', 'createdAt', 'updatedAt'])
-        && data.slug == slug
-        && isNonEmptyString(data.title, 200)
-        && isOptionalString(data.excerpt, 600)
-        && isOptionalString(data.content, 100000)
-        && isNonEmptyString(data.category, 80)
-        && isOptionalString(data.coverImage, 600)
-        && isOptionalString(data.coverAlt, 300)
-        && isOptionalString(data.focusKeyword, 120)
-        && isOptionalString(data.seoTitle, 200)
-        && isOptionalString(data.seoDescription, 400)
-        && isNonEmptyString(data.author, 120)
-        && data.status in ['draft', 'published']
-        && data.highlight in ['', '1', '2', '3']
-        && isOptionalString(data.publishedAt, 64)
-        && isNonEmptyString(data.createdAt, 64)
-        && isNonEmptyString(data.updatedAt, 64);
-    }
-
-    function isValidNewsImage(data, imageId) {
-      return isValidId(imageId)
-        && data.keys().hasOnly(['id', 'dataUrl', 'uploadedByUid', 'createdAt'])
-        && data.id == imageId
-        && isNonEmptyString(data.dataUrl, 800000)
-        && data.uploadedByUid == request.auth.uid
-        && isNonEmptyString(data.createdAt, 64);
-    }
-
     function isValidAuditLog(data, logId) {
       return isValidId(logId)
         && data.id == logId
@@ -693,22 +662,6 @@ service cloud.firestore {
       allow delete: if can('manageContent', false, false);
     }
 
-    // Blog ("Tin tức"): drafts stay private to staff who may edit content
-    match /newsPosts/{slug} {
-      allow get, list: if resource.data.status == 'published' || can('manageContent', false, false);
-      allow create, update: if can('manageContent', false, false) && isValidNewsPost(request.resource.data, slug);
-      allow delete: if can('manageContent', false, false);
-    }
-
-    // Photos inside blog posts, served by functions/tin-tuc/anh. Never edited in place.
-    match /newsImages/{imageId} {
-      allow get: if true;
-      allow list: if false;
-      allow create: if can('manageContent', false, false) && isValidNewsImage(request.resource.data, imageId);
-      allow update: if false;
-      allow delete: if can('manageContent', false, false);
-    }
-
     match /mediaAssets/{assetId} {
       allow get, list: if true;
       allow create: if isValidMediaAsset(request.resource.data, assetId)
@@ -728,6 +681,85 @@ service cloud.firestore {
     // =========================================================================
     // AUDIT LOGS — Immutable Staff Action Trail
     // =========================================================================
+    // ===== TIN TỨC: BẮT ĐẦU =====
+    // Self-contained on purpose: uses no helper defined elsewhere in these rules.
+    function newsText(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function newsOwner() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && ((request.auth.token.email.lower() == 'admin@cakecrush.local'
+            && request.auth.token.firebase.sign_in_provider == 'password')
+          || (request.auth.token.email.lower() == 'linkaylin411@gmail.com'
+            && request.auth.token.email_verified == true));
+    }
+
+    function newsStaff() {
+      return get(/databases/$(database)/documents/staffAccounts/$(request.auth.uid)).data;
+    }
+
+    // Central Admin, or a role ticked for "Nội dung Website" (manageContent)
+    function newsEditor() {
+      return newsOwner()
+        || (request.auth != null
+          && exists(/databases/$(database)/documents/staffAccounts/$(request.auth.uid))
+          && newsStaff().active == true
+          && (newsStaff().role == 'central_admin'
+            || (newsStaff().role in ['branch_manager', 'branch_staff']
+              && exists(/databases/$(database)/documents/rolePermissions/current)
+              && get(/databases/$(database)/documents/rolePermissions/current).data.get([newsStaff().role, 'manageContent'], false) == true)));
+    }
+
+    function isValidNewsPost(data, slug) {
+      return slug.matches('^[a-z0-9]+(-[a-z0-9]+)*$') && slug.size() <= 100
+        && data.keys().hasOnly(['slug', 'title', 'excerpt', 'content', 'category', 'coverImage', 'coverAlt',
+          'focusKeyword', 'seoTitle', 'seoDescription', 'author', 'status', 'highlight', 'publishedAt', 'createdAt', 'updatedAt'])
+        && data.slug == slug
+        && newsText(data.title, 1, 200)
+        && newsText(data.excerpt, 0, 600)
+        && newsText(data.content, 0, 100000)
+        && newsText(data.category, 1, 80)
+        && newsText(data.coverImage, 0, 600)
+        && newsText(data.coverAlt, 0, 300)
+        && newsText(data.focusKeyword, 0, 120)
+        && newsText(data.seoTitle, 0, 200)
+        && newsText(data.seoDescription, 0, 400)
+        && newsText(data.author, 1, 120)
+        && data.status in ['draft', 'published']
+        && data.highlight in ['', '1', '2', '3']
+        && newsText(data.publishedAt, 0, 64)
+        && newsText(data.createdAt, 1, 64)
+        && newsText(data.updatedAt, 1, 64);
+    }
+
+    function isValidNewsImage(data, imageId) {
+      return imageId.matches('^[a-zA-Z0-9._-]+$') && imageId.size() <= 128
+        && data.keys().hasOnly(['id', 'dataUrl', 'uploadedByUid', 'createdAt'])
+        && data.id == imageId
+        && newsText(data.dataUrl, 1, 800000)
+        && data.uploadedByUid == request.auth.uid
+        && newsText(data.createdAt, 1, 64);
+    }
+
+    // Drafts stay private to staff who may edit content
+    match /newsPosts/{slug} {
+      allow get, list: if newsEditor() || resource.data.status == 'published';
+      allow create, update: if newsEditor() && isValidNewsPost(request.resource.data, slug);
+      allow delete: if newsEditor();
+    }
+
+    // Photos inside posts, served by functions/tin-tuc/anh. Never edited in place.
+    match /newsImages/{imageId} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if newsEditor() && isValidNewsImage(request.resource.data, imageId);
+      allow update: if false;
+      allow delete: if newsEditor();
+    }
+    // ===== TIN TỨC: KẾT THÚC =====
+
     match /auditLogs/{logId} {
       allow get, list: if can('viewAllAuditLogs', false, false)
         || (isActiveStaff() && resource.data.actorUid == request.auth.uid);
