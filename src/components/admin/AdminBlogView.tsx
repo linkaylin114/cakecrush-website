@@ -136,10 +136,12 @@ export function AdminBlogView({ staff, onToast }: AdminBlogViewProps) {
     try {
       const { STARTER_POSTS } = await import('../../blog/starterPosts');
       const now = new Date().toISOString();
-      for (const post of STARTER_POSTS) {
+      const missing = STARTER_POSTS.filter((p) => !posts?.some((own) => own.slug === p.slug));
+      if (missing.length === 0) return onToast('Bạn đã có đủ các bài gợi ý.');
+      for (const post of missing) {
         await saveBlogPost(staff, { ...post, status: 'draft', highlight: '', publishedAt: '', createdAt: now, updatedAt: now }, true);
       }
-      onToast('Đã thêm bài gợi ý ở dạng bản nháp.', 'success');
+      onToast(`Đã thêm ${missing.length} bài gợi ý ở dạng bản nháp.`, 'success');
     } catch {
       onToast('Chưa thêm được bài gợi ý. Vui lòng kiểm tra phân quyền.', 'error');
     } finally {
@@ -186,6 +188,11 @@ export function AdminBlogView({ staff, onToast }: AdminBlogViewProps) {
           <a href={BLOG_PATH} target="_blank" rel="noopener" className={SECONDARY}>
             <ExternalLink className="w-3.5 h-3.5" /> Xem trang Tin tức
           </a>
+          {rows.length > 0 && (
+            <button type="button" disabled={seeding} onClick={handleAddStarters} className={SECONDARY}>
+              {seeding ? 'Đang thêm…' : 'Thêm bài gợi ý'}
+            </button>
+          )}
           <button type="button" onClick={() => setEditing({ post: blankPost(), isNew: true })} className={PRIMARY}>
             <Plus className="w-4 h-4" /> Viết bài mới
           </button>

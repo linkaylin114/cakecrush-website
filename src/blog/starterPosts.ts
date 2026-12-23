@@ -1,7 +1,8 @@
 /**
- * First articles, added as drafts from Admin › Tin tức while the blog is empty.
+ * First articles, added as drafts from Admin › Tin tức. Only the ones not there yet are added.
  * Sizes, lead times and shop details come from the catalogue and policy page.
- * Photos in public/assets/blog are CC0 stock (StockSnap, rawpixel public domain), not the shop's own cakes.
+ * Photos in public/assets/blog are CC0 stock (StockSnap, rawpixel, Wikimedia Commons), not the shop's own cakes,
+ * except hop-*.jpg (brand photos) and banh-mini-bento.jpg (the webapp's product picture).
  */
 import type { BlogPost } from './model';
 
@@ -528,6 +529,341 @@ Lời chúc ngắn luôn đẹp hơn. Với bánh mini 9cm, bạn nên giữ dư
 - Về nhà cất ngay vào ngăn mát, lấy ra khi gần thổi nến
 
 Bạn chưa chắc nên lấy cỡ nào? Xem [bảng size bánh theo số người](/tin-tuc/size-banh-sinh-nhat-theo-so-nguoi) trước khi đặt nhé.
+
+*Ảnh trong bài là ảnh minh họa.*`,
+  },
+  {
+    slug: 'banh-noel-chon-banh-giang-sinh',
+    title: 'Bánh Noel: chọn vị nào cho bữa tiệc Giáng sinh?',
+    excerpt: 'Đỏ nhung, socola cherry hay bạc hà mát lạnh? Gợi ý chọn bánh theo số người và không khí bữa tiệc cuối năm.',
+    category: 'Xu hướng & Mùa lễ',
+    coverImage: '/assets/blog/banh-giang-sinh.jpg',
+    coverAlt: 'Bánh kem nhỏ phủ socola và quả mọng đỏ cho tiệc Giáng sinh',
+    focusKeyword: 'bánh Noel',
+    seoTitle: 'Bánh Noel: chọn vị nào cho tiệc Giáng sinh?',
+    seoDescription: 'Gợi ý chọn bánh Noel theo vị, theo số người và kiểu tiệc: Red Velvet, socola cherry, Chocomint, cupcake, kèm mẹo đặt bánh mùa cao điểm.',
+    author: 'Cake Crush',
+    content: `Chọn **bánh Noel** vui nhất là lúc cả nhà cùng bàn: người mê socola, người chỉ muốn thứ gì nhẹ nhàng sau bữa ăn no. Bạn thử bắt đầu từ không khí muốn có trên bàn tiệc, rồi chọn vị theo đó.
+
+## Bốn vị bánh hợp không khí Noel
+
+### Red Velvet: đỏ nhung, ấm áp
+
+Cắt ra là thấy ngay sắc đỏ mùa lễ. [Red Velvet](/banh/banh-red-velvet) có hai kiểu phủ: kem phô mai đậm vị, hoặc kem sữa tươi nhẹ hơn. Nhà có người lớn tuổi thì kem sữa tươi thường dễ ăn.
+
+### Socola cherry: chua ngọt, hơi đắng
+
+Màu nâu sẫm cùng cherry đỏ lên hình rất Giáng sinh. Trong mẫu [Socola](/banh/banh-socola-va-chocolate-cherry), bạn chọn phiên bản Chocolate Cherry để có vị chua ngọt này.
+
+### Chocomint: mát lạnh như gió mùa
+
+Ai thích bạc hà sẽ thích [Chocomint](/banh/banh-chocomint). Bánh có bản trang trí chuẩn và bản có gấu, hợp với nhà có em bé.
+
+### Cupcake: mỗi người một chiếc
+
+Tiệc đứng, tiệc công ty hay đổi quà cùng bạn bè thì [set cupcake](/banh/set-cupcake-kem-tuoi) tiện nhất. Không cần dao, không cần chia.
+
+## Chọn theo số người
+
+| Bữa tiệc | Gợi ý |
+| --- | --- |
+| Hai người | Bánh mini 9cm |
+| Gia đình 4–6 người | Ổ 14cm |
+| Nhóm bạn 8–10 người | Ổ 18cm |
+| Tiệc công ty | Set cupcake, thêm một ổ nhỏ để chụp ảnh |
+
+Mỗi mẫu có những cỡ riêng, ví dụ Red Velvet bắt đầu từ 16cm. Bạn xem thêm [bảng size bánh theo số người](/tin-tuc/size-banh-sinh-nhat-theo-so-nguoi) để chọn cho chắc.
+
+![Bánh khúc cây phủ socola trên khay bạc, trang trí thông nhỏ](/assets/blog/banh-khuc-cay-noel.jpg)
+
+## Bánh khúc cây là gì?
+
+Đây là món tráng miệng Giáng sinh quen thuộc ở Pháp, tên gốc là bûche de Noël. Bánh bông lan được cuộn lại, phủ kem socola rồi cào vân như vỏ cây, gợi nhớ khúc củi cháy trong lò sưởi đêm Noel. Nếu bạn muốn một chiếc bánh theo ý tưởng này, hãy nhắn tiệm trước để được tư vấn có làm được không.
+
+## Mẹo đặt bánh mùa cao điểm
+
+- Gửi yêu cầu sớm. Phần lớn mẫu nên đặt trước 1–2 ngày, mẫu trang trí nhiều chi tiết cần lâu hơn
+- Ghi rõ giờ bắt đầu tiệc để tiệm sắp giờ nhận hợp lý
+- Lời chúc nên ngắn: "Merry Christmas" hoặc tên cả nhà là đủ xinh
+- Cất bánh vào ngăn mát ngay khi về, lấy ra trước lúc ăn một chút
+
+> Quên đặt trước? Bạn xem bánh [có sẵn hôm nay](/banh-san) ở [cửa hàng gần nhất](/tin-tuc/cua-hang-cake-crush-da-nang) trước đã nhé.
+
+## Bày bàn cho đúng không khí
+
+Một nhánh thông nhỏ, vài quả châu và dây đèn vàng là đủ. Để bánh ở giữa, chừa chỗ trống xung quanh cho dễ chụp ảnh và cắt bánh. Đồ trang trí không ăn được thì đặt cạnh đế, đừng để chạm vào mặt kem.
+
+Bạn có thể xem các mẫu tiệm chọn riêng cho mùa lễ trong [Bộ sưu tập](/bo-suu-tap), rồi gửi yêu cầu để tiệm chốt mẫu, giá và giờ nhận cùng bạn.
+
+*Ảnh trong bài là ảnh minh họa.*`,
+  },
+  {
+    slug: 'banh-tet-bieu-tang-va-tiep-khach',
+    title: 'Bánh Tết biếu tặng, tiếp khách: chọn sao cho hợp?',
+    excerpt: 'Ngoài mứt và hạt dưa, bàn trà đầu năm thêm một chiếc bánh ít ngọt là có chuyện để nói. Chọn theo người nhận cho dễ.',
+    category: 'Xu hướng & Mùa lễ',
+    coverImage: '/assets/blog/hop-thiec-tra-o-long.jpg',
+    coverAlt: 'Các hộp thiếc bánh trà ô long nhãn và cam quýt của Cake Crush',
+    focusKeyword: 'bánh Tết biếu tặng',
+    seoTitle: 'Bánh Tết biếu tặng và tiếp khách: gợi ý dễ chọn',
+    seoDescription: 'Gợi ý chọn bánh Tết biếu tặng ba mẹ, đối tác, bạn bè và bánh tiếp khách: vị ít ngọt, cách chọn hộp, thời điểm đặt và cách giữ bánh ngon.',
+    author: 'Cake Crush',
+    content: `Chọn **bánh Tết biếu tặng** khó ở chỗ nhà nào cũng đã đầy bánh kẹo. Một chiếc bánh tươi, vị nhẹ, cắt ra mời trà được ngay sẽ khác hẳn những hộp quà quen thuộc. Bí quyết là nghĩ về người nhận trước, rồi mới chọn vị.
+
+## Biếu ai, chọn vị gì?
+
+| Người nhận | Vị nên chọn |
+| --- | --- |
+| Ông bà, ba mẹ | Trà ô long, bông lan trứng muối |
+| Đối tác, đồng nghiệp | Burnt cheesecake bản hộp quà |
+| Bạn bè | Combo tiệc trà nhiều vị |
+| Nhà có trẻ nhỏ | Cupcake, mỗi bé một chiếc |
+
+### Trà ô long: thanh và ít ngọt
+
+[Bánh trà ô long](/banh/banh-kem-tra-o-long) có vị nhãn hoặc cam quýt. Sau mấy ngày ăn nhiều món đậm vị, một lát bánh thơm trà rất dễ chịu, uống cùng trà nóng cũng hợp.
+
+### Bông lan trứng muối: ai cũng ăn được
+
+Vị mặn ngọt, chà bông tơi, không nhiều kem. [Bông lan trứng muối](/banh/bong-lan-trung-muoi-sot-pho-mai) có dạng ổ và dạng cupcake theo set, tiện khi nhà đông khách.
+
+### Burnt cheesecake: gọn gàng, lịch sự
+
+Mặt bánh nướng vàng nâu nên không cần trang trí nhiều. [Burnt cheesecake](/banh/burnt-cheesecake-basque) có phiên bản đóng hộp quà cỡ 12cm và 14cm, vừa tay để mang đi biếu.
+
+![Hộp thiếc bánh rắc cánh hoa khô](/assets/blog/hop-thiec-hoa-kho.jpg)
+
+## Bánh tiếp khách: ưu tiên dễ chia
+
+Khách đầu năm thường ghé nhanh, uống chén trà rồi đi tiếp. Bánh nên lấy được bằng một tay và không làm bẩn áo dài:
+
+- Tart trứng trong [Combo Tiệc Trà](/banh/combo-tiec-tra-va-banh-man)
+- Cupcake bông lan trứng muối
+- Bánh ổ cắt sẵn thành miếng nhỏ, cất hộp kín trong ngăn mát, có khách mới bày ra
+
+> Bày ít một. Đĩa bánh vơi rồi thêm sẽ đẹp và tươi hơn một đĩa đầy để từ sáng.
+
+## Khi nào nên đặt?
+
+Những ngày cận Tết tiệm bánh nào cũng đông. Bạn nên chốt danh sách người nhận trước một tuần, rồi gửi yêu cầu sớm. Lịch mở cửa và lịch giao dịp Tết có thể khác ngày thường, nên bạn hỏi lại tiệm qua chat trước khi hẹn giờ với người nhận.
+
+Bánh tươi không để lâu như mứt. Bạn nên nhận bánh **đúng ngày đi biếu**, và dặn người nhận cất ngăn mát, ăn sớm. Cách cất từng loại có trong bài [bảo quản bánh kem](/tin-tuc/cach-bao-quan-banh-kem).
+
+## Lời chúc ngắn mà ấm
+
+Bánh ổ thường viết được vài chữ, còn hộp quà thì hợp với một tấm thiệp nhỏ:
+
+- Năm mới an yên
+- Chúc nhà mình đủ đầy
+- Tết vui, tiệc ngọt
+- Cảm ơn vì một năm đồng hành
+
+## Đặt số lượng cho công ty
+
+Bạn chuẩn bị sẵn ba thông tin: số phần, ngày nhận và địa chỉ giao. Tiệm sẽ gợi ý mẫu, báo giá và sắp lịch cùng bạn qua trang [Liên hệ](/lien-he). Muốn xem trước vài lựa chọn, bạn ghé [Bộ sưu tập](/bo-suu-tap) nhé.
+
+*Mẫu hộp và vị bánh có thể thay đổi theo mùa.*`,
+  },
+  {
+    slug: 'cua-hang-cake-crush-da-nang',
+    title: 'Cake Crush Đà Nẵng: 5 cửa hàng, ghé đâu gần bạn?',
+    excerpt: 'Địa chỉ, giờ mở cửa của 5 cửa hàng và cách xem trước tiệm nào đang có bánh, để bạn khỏi chạy một vòng.',
+    category: 'Tin tức',
+    coverImage: '/assets/blog/hop-banh-cake-crush.jpg',
+    coverAlt: 'Hộp bánh màu xanh của Cake Crush với dải ruy băng giấy',
+    focusKeyword: 'Cake Crush Đà Nẵng',
+    seoTitle: 'Cake Crush Đà Nẵng: địa chỉ và giờ mở cửa 5 tiệm',
+    seoDescription: 'Địa chỉ, giờ mở cửa 5 cửa hàng Cake Crush Đà Nẵng ở Hải Châu, Sơn Trà, Ngũ Hành Sơn, Liên Chiểu và cách xem bánh có sẵn trước khi ghé.',
+    author: 'Cake Crush',
+    content: `**Cake Crush Đà Nẵng** hiện có 5 cửa hàng, trải từ trung tâm ra Sơn Trà, xuống phía nam và lên Liên Chiểu. Bạn lưu lại bài này, lúc cần bánh chỉ việc chọn chỗ gần mình nhất.
+
+## Địa chỉ và giờ mở cửa
+
+| Cửa hàng | Địa chỉ | Giờ mở cửa |
+| --- | --- | --- |
+| Trần Quốc Toản | 74 Trần Quốc Toản | 08:00 – 21:30 |
+| Núi Thành | 389 Núi Thành | 08:00 – 21:30 |
+| Nguyễn Công Trứ | 111 Nguyễn Công Trứ, Sơn Trà | 08:00 – 21:30 |
+| Khu Đô Thị FPT | V5 B05.45 Khu Đô Thị FPT | 08:30 – 21:00 |
+| Tôn Đức Thắng | 778 Tôn Đức Thắng, Liên Chiểu | 08:00 – 21:30 |
+
+Điện thoại chung: **0905 999 470**. Giờ mở cửa ngày lễ có thể thay đổi, bạn gọi hoặc nhắn trước cho chắc.
+
+## Ghé cửa hàng nào cho tiện?
+
+- **Ở trung tâm, khu Hải Châu:** Trần Quốc Toản hoặc Núi Thành
+- **Bên kia sông Hàn, khu Sơn Trà:** Nguyễn Công Trứ
+- **Phía nam, gần Ngũ Hành Sơn:** Khu Đô Thị FPT
+- **Phía tây bắc, khu Liên Chiểu:** Tôn Đức Thắng
+
+## Xem tiệm nào đang có bánh trước khi đi
+
+Mỗi cửa hàng có tủ bánh khác nhau, và bánh thay đổi trong ngày. Bạn mở trang [Có sẵn hôm nay](/banh-san), chọn cửa hàng gần mình rồi xem mẫu nào đang còn.
+
+1. Chọn cửa hàng bạn muốn ghé
+2. Lọc theo loại bánh hoặc số người ăn
+3. Gửi yêu cầu, tiệm sẽ nhắn lại để xác nhận còn bánh
+
+> Bạn nên đợi tiệm xác nhận rồi hãy chạy qua, nhất là buổi tối và cuối tuần. Chiếc bánh cuối cùng đôi khi đi rất nhanh!
+
+![Hộp thiếc bánh trái cây tươi](/assets/blog/hop-thiec-trai-cay.jpg)
+
+## Muốn đặt mẫu riêng thì sao?
+
+Bạn chọn mẫu ở trang [Đặt bánh trước](/banh), điền kích thước, vị bánh và ngày nhận. Sau đó bạn chọn một trong hai cách:
+
+- **Nhận tại tiệm:** chọn cửa hàng tiện đường nhất
+- **Giao tận nơi:** điền địa chỉ, phí giao được báo rõ khi tiệm xác nhận
+
+Webapp chỉ nhận yêu cầu chứ chưa thu tiền. Mẫu, giá và giờ nhận đều được chốt cùng bạn qua chat. Các bước chi tiết có ở trang [Cách đặt bánh](/chinh-sach-dat-banh).
+
+## Vài câu hay được hỏi
+
+### Đặt ở cửa hàng này, nhận ở cửa hàng khác được không?
+
+Bạn chọn nơi nhận ngay khi gửi yêu cầu. Nếu muốn đổi sau đó, hãy nhắn tiệm sớm để được hỗ trợ sắp xếp lại.
+
+### Mua bánh có kèm nến và dĩa không?
+
+Bánh ổ tiêu chuẩn thường kèm dao, bộ dĩa nĩa và nến. Cần thêm nến số hay phụ kiện khác thì bạn ghi vào yêu cầu.
+
+### Lần đầu mua, nên thử món nào?
+
+Bạn thử [Kem Sữa Tươi Dâu](/banh/banh-kem-sua-tuoi-dau-toi-gian) nếu thích vị nhẹ, hoặc [Tiramisu](/banh/banh-tiramisu-mascarpone-co-dien) nếu mê cà phê. Còn phân vân thì đọc bài [chọn vị bánh](/tin-tuc/chon-vi-banh-sinh-nhat) nhé.
+
+Hẹn gặp bạn ở tiệm!`,
+  },
+  {
+    slug: 'banh-kem-lay-lien-da-nang',
+    title: 'Bánh kem lấy liền ở Đà Nẵng: cần gấp thì làm gì?',
+    excerpt: 'Chiều nay sinh nhật mà giờ mới nhớ? Vẫn kịp. Đây là cách tìm chiếc bánh có sẵn nhanh nhất, ít phải gọi hỏi nhất.',
+    category: 'Cẩm nang chọn bánh',
+    coverImage: '/assets/blog/hop-thiec-trai-cay.jpg',
+    coverAlt: 'Các hộp thiếc bánh trái cây tươi của Cake Crush',
+    focusKeyword: 'bánh kem lấy liền',
+    seoTitle: 'Bánh kem lấy liền Đà Nẵng: cách tìm nhanh nhất',
+    seoDescription: 'Cần bánh kem lấy liền ở Đà Nẵng? Xem bánh có sẵn theo cửa hàng, chọn cỡ thay thế, viết lời chúc và mang bánh về an toàn chỉ trong vài bước.',
+    author: 'Cake Crush',
+    content: `Cần **bánh kem lấy liền** thường rơi vào đúng ngày bận nhất. Bạn đừng vội gọi khắp nơi. Đi theo thứ tự dưới đây sẽ nhanh hơn, và bạn vẫn có chiếc bánh vừa ý.
+
+## Bước 1: xem bánh đang có sẵn
+
+Mở trang [Có sẵn hôm nay](/banh-san) và chọn cửa hàng gần bạn. Bạn sẽ thấy những mẫu đang có tại đó, kèm kích thước và số người ăn.
+
+Hãy quyết định theo thứ tự này:
+
+1. **Cỡ bánh** trước, vì thiếu phần là khó chữa nhất
+2. **Vị bánh** sau, chọn vị dễ ăn nếu tiệc đông
+3. **Kiểu trang trí** cuối cùng, vì vẫn thêm được nến và phụ kiện
+
+## Bước 2: gửi yêu cầu và đợi xác nhận
+
+Bánh trong tủ thay đổi liên tục, nên bạn gửi yêu cầu rồi đợi tiệm nhắn lại xác nhận còn bánh. Ghi luôn giờ bạn muốn đến lấy. Có xác nhận rồi hãy lên đường. Địa chỉ và giờ mở cửa có trong bài [5 cửa hàng Cake Crush](/tin-tuc/cua-hang-cake-crush-da-nang).
+
+> Tiện cho tiệm hỗ trợ nhanh: số người ăn, giờ cần bánh, cửa hàng gần bạn và lời chúc muốn viết.
+
+## Không còn đúng cỡ bạn cần?
+
+| Bạn cần | Có thể đổi thành |
+| --- | --- |
+| Một ổ lớn | Hai ổ nhỏ khác vị |
+| Ổ cho 4–6 người | Vài bánh mini, mỗi người một vị |
+| Bánh cho văn phòng | Cupcake hoặc bánh theo set |
+
+Hai ổ nhỏ khác vị thật ra rất vui: một ổ thổi nến, một ổ cắt mời mọi người. Bạn xem thêm [cách chọn size bánh](/tin-tuc/size-banh-sinh-nhat-theo-so-nguoi) để ước lượng cho vừa.
+
+## Vẫn muốn mẫu đặt riêng trong ngày?
+
+Với đơn gấp, tiệm nhận mẫu **đơn giản, tối đa 2 chi tiết nhỏ**, tùy lịch bếp hôm đó. Những thứ sau cần đặt trước, khó làm kịp:
+
+- Bánh nhiều tầng
+- Mẫu vẽ chi tiết hoặc tạo hình nổi
+- Set cupcake số lượng lớn
+- Mẫu cần trái cây hay phụ kiện theo mùa
+
+Bạn chọn mẫu tối giản như [Kem Sữa Tươi Dâu](/banh/banh-kem-sua-tuoi-dau-toi-gian) thì khả năng kịp sẽ cao hơn.
+
+## Làm bánh có sẵn thành của riêng mình
+
+- Hỏi tiệm viết thêm lời chúc ngắn, tên và tuổi là đủ
+- Cắm nến số hoặc nến xoắn
+- Rắc ít hoa tươi quanh đế bánh, không đặt trực tiếp lên kem
+- Kèm một tấm thiệp viết tay
+
+Chưa biết viết gì, bạn mượn tạm một câu trong [40 lời chúc viết lên bánh](/tin-tuc/loi-chuc-viet-len-banh-sinh-nhat).
+
+## Mang bánh về không bị lệch
+
+Đặt hộp bánh trên mặt phẳng, tốt nhất là sàn xe hơi hoặc có người ngồi sau giữ thẳng. Tránh nắng, tránh treo hộp ở móc xe máy. Về tới nơi thì cất ngăn mát ngay, gần giờ thổi nến mới lấy ra.
+
+Lần sau có dịp biết trước ngày, bạn [đặt bánh trước](/banh) 1–2 ngày để có nhiều mẫu chọn hơn nhé.
+
+*Ảnh trong bài là ảnh minh họa.*`,
+  },
+  {
+    slug: 'banh-bento-mini-tang-ban',
+    title: 'Bánh bento mini: nhỏ xinh, tặng ai cũng hợp',
+    excerpt: 'Một chiếc bánh 9cm trong hộp nhỏ, viết được một câu ngắn. Cách chọn dáng, chọn hộp và viết chữ để vừa xinh vừa rõ.',
+    category: 'Xu hướng & Mùa lễ',
+    coverImage: '/assets/blog/banh-mini-bento.jpg',
+    coverAlt: 'Bánh bento mini màu hồng thắt nơ, trang trí hai quả cherry',
+    focusKeyword: 'bánh bento',
+    seoTitle: 'Bánh bento mini: chọn dáng, chọn hộp, viết chữ',
+    seoDescription: 'Bánh bento mini là gì, cho mấy người ăn, chọn hộp bento hay hộp mica, viết chữ sao cho đẹp và nên đặt trước bao lâu? Xem gợi ý từ Cake Crush.',
+    author: 'Cake Crush',
+    content: `**Bánh bento** là chiếc bánh kem nhỏ, đặt gọn trong hộp giống hộp cơm mang đi. Kiểu bánh này bắt đầu được yêu thích ở Hàn Quốc, rồi thành món quà quen thuộc của nhiều bạn trẻ Việt Nam. Nhỏ, dễ mang, và mặt bánh vừa đủ cho một câu nói thật lòng.
+
+## Bánh bento cho mấy người ăn?
+
+Cỡ 9cm vừa cho **1–2 người**. Tiệm còn có bản siêu mini 6cm cho một người, hợp để tặng kèm hoa hoặc món quà khác.
+
+Nhóm từ 4 người trở lên thì bạn nên chọn ổ lớn hơn, hoặc đặt vài chiếc bento khác vị để cùng nếm. Xem [bảng size bánh](/tin-tuc/size-banh-sinh-nhat-theo-so-nguoi) nếu bạn còn phân vân.
+
+## Chọn dáng bánh
+
+- **Tròn:** dễ viết chữ, hợp mọi dịp
+- **Trái tim:** dành cho kỷ niệm, tỏ tình, hoặc chỉ để nói "thương"
+- **Vuông:** lạ mắt, hợp kiểu trang trí tối giản
+
+## Hộp bento, hộp mica hay hộp trắng?
+
+| Loại hộp | Hợp với |
+| --- | --- |
+| Hộp bento | Mang đi học, đi làm, ăn ngay |
+| Hộp mica trong suốt | Tặng quà, chụp ảnh, nhìn thấy bánh từ ngoài |
+| Hộp trắng | Quà gọn gàng, muốn giữ bất ngờ tới lúc mở |
+
+Bánh trong hộp mica cao hơn bánh hộp bento, nên có thêm chỗ để trang trí thành bánh. Bạn xem đủ các kiểu ở mẫu [Mini Bento](/banh/mini-cake-bento-ribbon-9cm).
+
+## Viết gì lên mặt bánh nhỏ?
+
+Tốt nhất là **dưới 20 ký tự**. Chữ ít thì nét to, đọc rõ, lên hình đẹp. Vài câu vừa khổ:
+
+- Giỏi lắm rồi!
+- Thương bạn nhiều
+- Tuổi mới xinh yêu
+- Hết giận nha
+- Tốt nghiệp rồi nè
+
+Cần thêm ý tưởng, bạn ghé bài [40 lời chúc viết lên bánh](/tin-tuc/loi-chuc-viet-len-banh-sinh-nhat).
+
+> Muốn nói dài hơn thì viết vào thiệp. Mặt bánh cứ để một câu thôi, người nhận sẽ nhớ lâu hơn.
+
+## Những dịp hợp với bánh bento
+
+1. Sinh nhật chỉ có hai người
+2. Chúc mừng bạn thân qua kỳ thi hoặc có việc mới
+3. Kỷ niệm ngày quen nhau
+4. Quà cảm ơn cô giáo, đồng nghiệp
+5. Tự thưởng cho mình sau một tuần dài
+
+## Đặt trước bao lâu?
+
+Mẫu đơn giản nên đặt trước 1–2 ngày. Nếu bạn muốn trang trí bằng **bột giấy Nhật**, tiệm cần 2–3 ngày để chuẩn bị. Cần ngay hôm nay thì xem mục [có sẵn hôm nay](/banh-san), biết đâu có chiếc đúng ý.
+
+Khi nhận bánh, bạn giữ hộp thẳng và cất ngăn mát. Bánh nhỏ nên mềm nhanh hơn ổ lớn, tránh để lâu ngoài trời nắng.
+
+Đã nghĩ ra câu muốn viết chưa? Bạn chọn dáng, chọn hộp ở trang [Đặt bánh trước](/banh), rồi gửi yêu cầu cho tiệm nhé.
 
 *Ảnh trong bài là ảnh minh họa.*`,
   },
