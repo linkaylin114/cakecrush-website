@@ -445,6 +445,37 @@ service cloud.firestore {
         && isNonEmptyString(data.createdAt, 64);
     }
 
+    function isValidBlogPost(data, slug) {
+      return slug.matches('^[a-z0-9]+(-[a-z0-9]+)*$') && slug.size() <= 100
+        && data.keys().hasOnly(['slug', 'title', 'excerpt', 'content', 'category', 'coverImage', 'coverAlt',
+          'focusKeyword', 'seoTitle', 'seoDescription', 'author', 'status', 'highlight', 'publishedAt', 'createdAt', 'updatedAt'])
+        && data.slug == slug
+        && isNonEmptyString(data.title, 200)
+        && isOptionalString(data.excerpt, 600)
+        && isOptionalString(data.content, 100000)
+        && isNonEmptyString(data.category, 80)
+        && isOptionalString(data.coverImage, 600)
+        && isOptionalString(data.coverAlt, 300)
+        && isOptionalString(data.focusKeyword, 120)
+        && isOptionalString(data.seoTitle, 200)
+        && isOptionalString(data.seoDescription, 400)
+        && isNonEmptyString(data.author, 120)
+        && data.status in ['draft', 'published']
+        && data.highlight in ['', '1', '2', '3']
+        && isOptionalString(data.publishedAt, 64)
+        && isNonEmptyString(data.createdAt, 64)
+        && isNonEmptyString(data.updatedAt, 64);
+    }
+
+    function isValidBlogImage(data, imageId) {
+      return isValidId(imageId)
+        && data.keys().hasOnly(['id', 'dataUrl', 'uploadedByUid', 'createdAt'])
+        && data.id == imageId
+        && isNonEmptyString(data.dataUrl, 800000)
+        && data.uploadedByUid == request.auth.uid
+        && isNonEmptyString(data.createdAt, 64);
+    }
+
     function isValidAuditLog(data, logId) {
       return isValidId(logId)
         && data.id == logId
@@ -659,6 +690,22 @@ service cloud.firestore {
     match /siteContentDrafts/{sectionId} {
       allow get, list: if can('manageContent', false, false);
       allow create, update: if can('manageContent', false, false) && isValidSiteContent(request.resource.data, sectionId);
+      allow delete: if can('manageContent', false, false);
+    }
+
+    // Blog ("Tin tức"): drafts stay private to staff who may edit content
+    match /blogPosts/{slug} {
+      allow get, list: if resource.data.status == 'published' || can('manageContent', false, false);
+      allow create, update: if can('manageContent', false, false) && isValidBlogPost(request.resource.data, slug);
+      allow delete: if can('manageContent', false, false);
+    }
+
+    // Photos inside blog posts, served by functions/tin-tuc/anh. Never edited in place.
+    match /blogImages/{imageId} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if can('manageContent', false, false) && isValidBlogImage(request.resource.data, imageId);
+      allow update: if false;
       allow delete: if can('manageContent', false, false);
     }
 

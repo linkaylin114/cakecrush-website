@@ -152,7 +152,7 @@ export const PERMISSION_GROUPS: Array<{ title: string; rows: PermissionRow[] }> 
       {
         key: 'manageContent',
         label: 'Nội dung Website',
-        note: 'Gồm cả link Zalo, Messenger, Instagram',
+        note: 'Gồm cả link Zalo, Messenger, Instagram và bài viết Tin tức',
         managerDefault: false,
         staffDefault: false,
       },

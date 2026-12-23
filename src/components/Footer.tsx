@@ -64,6 +64,19 @@ export function Footer() {
                 </button>
               </li>
               <li>
+                <a
+                  href="/tin-tuc"
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                    e.preventDefault();
+                    navigate('/tin-tuc');
+                  }}
+                  className="hover:text-brand-pink transition-colors"
+                >
+                  Tin tức
+                </a>
+              </li>
+              <li>
                 <button
                   type="button"
                   onClick={() => navigate('/gio-hang')}

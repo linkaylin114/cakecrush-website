@@ -304,6 +304,7 @@ export interface AuditLogRecord {
     | 'pricing_config'
     | 'site_content'
     | 'media'
+    | 'blog_post'
     | 'branch'
     | 'staff'
     | 'system';

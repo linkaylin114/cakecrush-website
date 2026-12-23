@@ -22,6 +22,8 @@ import { PolicyAndContactPage } from './pages/PolicyAndContactPage';
 import { ReadyCakesPage } from './pages/ReadyCakesPage';
 import { CollectionsPage } from './pages/CollectionsPage';
 import { CollectionDetailPage } from './pages/CollectionDetailPage';
+import { BlogPage } from './pages/BlogPage';
+import { BlogPostPage } from './pages/BlogPostPage';
 import { AdminPage } from './pages/AdminPage';
 import { EDITORIAL_EASE } from './components/EditorialMotion';
 import { PageTransitionLoader } from './components/BakeryLoader';
@@ -88,6 +90,14 @@ function AppShell() {
     if (normalized.startsWith('/bo-suu-tap/')) {
       const slug = decodeURIComponent(normalized.slice('/bo-suu-tap/'.length));
       return <CollectionDetailPage slug={slug} />;
+    }
+
+    if (normalized === '/tin-tuc') {
+      return <BlogPage />;
+    }
+
+    if (normalized.startsWith('/tin-tuc/')) {
+      return <BlogPostPage slug={decodeURIComponent(normalized.slice('/tin-tuc/'.length))} />;
     }
 
     // Unlisted internal Sales Workspace route (hidden from all public UI)

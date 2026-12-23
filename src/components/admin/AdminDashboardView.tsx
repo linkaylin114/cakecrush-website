@@ -35,6 +35,7 @@ export type AdminTabKey =
   | 'config'
   | 'content'
   | 'media'
+  | 'blog'
   | 'users';
 
 interface AdminDashboardViewProps {

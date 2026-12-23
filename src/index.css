@@ -286,3 +286,64 @@ button:not(:disabled) {
     scroll-behavior: auto !important;
   }
 }
+
+/* Blog: icing that runs down once on load */
+@keyframes icing-run {
+  from { transform: scaleY(0.15); }
+}
+.blog-icing {
+  transform-origin: top;
+  animation: icing-run 1.1s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Blog article body, produced by src/blog/markdown.ts */
+.blog-prose {
+  font-size: 1.0625rem;
+  line-height: 1.8;
+  overflow-wrap: break-word;
+
+  > * + * { margin-top: 1.25em; }
+  h2 {
+    font-size: clamp(1.5rem, 1.2rem + 1.2vw, 1.95rem);
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    margin-top: 2em;
+    scroll-margin-top: 6rem;
+  }
+  h3 { font-size: 1.25rem; font-weight: 700; line-height: 1.35; margin-top: 1.7em; }
+  h2 + *, h3 + * { margin-top: 0.7em; }
+  a {
+    color: var(--color-brand-blue);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--color-brand-pink);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+  a:hover { color: #b92850; }
+  strong { font-weight: 700; color: var(--color-brand-blue); }
+  em { font-style: italic; }
+  ul, ol { padding-left: 1.4em; }
+  ul { list-style: disc; }
+  ol { list-style: decimal; }
+  li + li { margin-top: 0.45em; }
+  li::marker { color: var(--color-brand-pink); font-weight: 700; }
+  blockquote {
+    margin-block: 1.6em;
+    font-family: var(--font-display);
+    font-size: clamp(1.45rem, 1.2rem + 1vw, 2rem);
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -0.02em;
+    color: #b92850;
+    text-wrap: balance;
+  }
+  img { width: 100%; height: auto; border-radius: 1.5rem; }
+  figcaption { margin-top: 0.6em; font-size: 0.875rem; color: var(--color-text-muted); text-align: center; }
+  .table-scroll { overflow-x: auto; border: 1px solid var(--color-border-subtle); border-radius: 1.25rem; background: #fff; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.975rem; line-height: 1.5; }
+  th, td { padding: 0.75em 1.1em; text-align: left; vertical-align: top; }
+  th { background: var(--color-brand-blue); color: #fff; font-weight: 700; }
+  tbody tr + tr td { border-top: 1px solid var(--color-border-subtle); }
+}

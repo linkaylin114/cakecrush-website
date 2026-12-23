@@ -1,0 +1,8 @@
+User-agent: *
+Disallow: /admin
+Disallow: /sale
+Disallow: /gio-hang
+Disallow: /gui-yeu-cau
+Disallow: /yeu-cau/
+
+Sitemap: https://cakecrush-order.pages.dev/sitemap.xml

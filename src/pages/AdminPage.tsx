@@ -18,6 +18,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Newspaper,
   Package,
   Settings2,
   Shield,
@@ -57,6 +58,7 @@ import { AdminTagsView } from '../components/admin/AdminTagsView';
 import { AdminCollectionsView } from '../components/admin/AdminCollectionsView';
 import { AdminConfigAccessoriesView } from '../components/admin/AdminConfigAccessoriesView';
 import { AdminContentView } from '../components/admin/AdminContentView';
+import { AdminBlogView } from '../components/admin/AdminBlogView';
 import { AdminMediaView } from '../components/admin/AdminMediaView';
 import { AdminUsersBranchesView } from '../components/admin/AdminUsersBranchesView';
 
@@ -80,6 +82,7 @@ const NAV_ITEMS: NavItem[] = [
   { key: 'collections', label: 'Bộ sưu tập', group: 'catalog', icon: Layers, anyOf: ['manageCollections'] },
   { key: 'config', label: 'Cấu hình & Phụ kiện', group: 'catalog', icon: Settings2, anyOf: ['manageConfig'] },
   { key: 'content', label: 'Nội dung Website', group: 'system', icon: FileText, anyOf: ['manageContent'] },
+  { key: 'blog', label: 'Tin tức & Blog SEO', group: 'system', icon: Newspaper, anyOf: ['manageContent'] },
   { key: 'media', label: 'Media Library', group: 'system', icon: ImageIcon, anyOf: ['manageMedia'] },
   { key: 'users', label: 'Phân quyền & Audit', group: 'system', icon: Shield, anyOf: ['viewAllAuditLogs'] },
 ];
@@ -646,6 +649,10 @@ export function AdminPage() {
               draftContent={siteContentDraft}
               onToast={showToast}
             />
+          )}
+
+          {activeTab === 'blog' && canOpenTab('blog') && (
+            <AdminBlogView staff={staff} onToast={showToast} />
           )}
 
           {activeTab === 'media' && canOpenTab('media') && (
