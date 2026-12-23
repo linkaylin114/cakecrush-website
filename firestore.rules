@@ -694,14 +694,14 @@ service cloud.firestore {
     }
 
     // Blog ("Tin tức"): drafts stay private to staff who may edit content
-    match /blogPosts/{slug} {
+    match /newsPosts/{slug} {
       allow get, list: if resource.data.status == 'published' || can('manageContent', false, false);
       allow create, update: if can('manageContent', false, false) && isValidBlogPost(request.resource.data, slug);
       allow delete: if can('manageContent', false, false);
     }
 
     // Photos inside blog posts, served by functions/tin-tuc/anh. Never edited in place.
-    match /blogImages/{imageId} {
+    match /newsImages/{imageId} {
       allow get: if true;
       allow list: if false;
       allow create: if can('manageContent', false, false) && isValidBlogImage(request.resource.data, imageId);

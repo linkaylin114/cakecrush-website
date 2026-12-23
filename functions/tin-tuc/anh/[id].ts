@@ -4,7 +4,7 @@ import { PagesContext, readDocument } from '../../../src/blog/server';
 export const onRequestGet = async (ctx: PagesContext) => {
   const id = String(ctx.params.id).replace(/\.jpg$/, '');
   if (!/^[a-z0-9-]{1,80}$/.test(id)) return new Response('Not found', { status: 404 });
-  const image = await readDocument<{ dataUrl?: string }>(ctx.env, `blogImages/${id}`).catch(() => undefined);
+  const image = await readDocument<{ dataUrl?: string }>(ctx.env, `newsImages/${id}`).catch(() => undefined);
   if (image === undefined) return new Response('Unavailable', { status: 503 });
   const base64 = image?.dataUrl?.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/)?.[1];
   if (!base64) return new Response('Not found', { status: 404 });

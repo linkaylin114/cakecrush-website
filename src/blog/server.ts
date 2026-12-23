@@ -66,7 +66,7 @@ export async function listPublished(env: Env): Promise<BlogPostSummary[]> {
     body: JSON.stringify({
       structuredQuery: {
         select: { fields: SUMMARY_FIELDS.map((fieldPath) => ({ fieldPath })) },
-        from: [{ collectionId: 'blogPosts' }],
+        from: [{ collectionId: 'newsPosts' }],
         where: { fieldFilter: { field: { fieldPath: 'status' }, op: 'EQUAL', value: { stringValue: 'published' } } },
       },
     }),
@@ -161,7 +161,7 @@ export async function renderPost(ctx: PagesContext, slug: string): Promise<Respo
   try {
     // One bad read of the "more posts" list must not take the article down
     const [found, all] = await Promise.all([
-      readDocument<BlogPost>(ctx.env, `blogPosts/${slug}`),
+      readDocument<BlogPost>(ctx.env, `newsPosts/${slug}`),
       listPublished(ctx.env).catch(() => []),
     ]);
     post = found?.status === 'published' ? found : null;

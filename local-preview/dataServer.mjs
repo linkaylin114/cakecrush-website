@@ -53,9 +53,9 @@ http.createServer(async (req, res) => {
   if (url.pathname === '/documents:runQuery') {
     return reply(200, Object.values(db.posts).filter((p) => p.status === 'published').map(({ content, ...p }) => ({ document: asDocument(p) })));
   }
-  const [, kind, id] = url.pathname.match(/^\/documents\/(blogPosts|blogImages)\/([a-z0-9-]+)$/) || [];
-  const found = kind === 'blogPosts' ? db.posts[id] : kind ? db.images[id] : null;
+  const [, kind, id] = url.pathname.match(/^\/documents\/(newsPosts|newsImages)\/([a-z0-9-]+)$/) || [];
+  const found = kind === 'newsPosts' ? db.posts[id] : kind ? db.images[id] : null;
   if (!found) return reply(404, {});
   // Like the real rules: a draft is not readable by visitors
-  return kind === 'blogPosts' && found.status !== 'published' ? reply(403, {}) : reply(200, asDocument(found));
+  return kind === 'newsPosts' && found.status !== 'published' ? reply(403, {}) : reply(200, asDocument(found));
 }).listen(4319, '127.0.0.1', () => console.log('Local data ready'));

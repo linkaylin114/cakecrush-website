@@ -8,14 +8,14 @@ import { stripUndefined, writeAuditLog } from './firestoreSync';
 export class SlugTakenError extends Error {}
 
 export async function fetchPublishedPosts(): Promise<BlogPostSummary[]> {
-  const snap = await getDocs(query(collection(db, 'blogPosts'), where('status', '==', 'published')));
+  const snap = await getDocs(query(collection(db, 'newsPosts'), where('status', '==', 'published')));
   return sortNewestFirst(snap.docs.map((d) => toSummary(d.data() as BlogPost)));
 }
 
 /** null when the post does not exist or is not published (the rules hide drafts). */
 export async function fetchPublishedPost(slug: string): Promise<BlogPost | null> {
   try {
-    const snap = await getDoc(doc(db, 'blogPosts', slug));
+    const snap = await getDoc(doc(db, 'newsPosts', slug));
     const post = snap.exists() ? (snap.data() as BlogPost) : null;
     return post?.status === 'published' ? post : null;
   } catch (error) {
@@ -26,14 +26,14 @@ export async function fetchPublishedPost(slug: string): Promise<BlogPost | null>
 
 export function subscribeAllPosts(onRows: (rows: BlogPost[]) => void, onError: () => void): () => void {
   return onSnapshot(
-    collection(db, 'blogPosts'),
+    collection(db, 'newsPosts'),
     (snap) => onRows(snap.docs.map((d) => d.data() as BlogPost)),
     onError
   );
 }
 
 export async function saveBlogPost(staff: StaffAccount, post: BlogPost, isNew: boolean): Promise<void> {
-  const ref = doc(db, 'blogPosts', post.slug);
+  const ref = doc(db, 'newsPosts', post.slug);
   try {
     if (isNew) {
       await runTransaction(db, async (tx) => {
@@ -45,7 +45,7 @@ export async function saveBlogPost(staff: StaffAccount, post: BlogPost, isNew: b
     }
   } catch (error) {
     if (error instanceof SlugTakenError) throw error;
-    handleFirestoreError(error, OperationType.WRITE, `blogPosts/${post.slug}`);
+    handleFirestoreError(error, OperationType.WRITE, `newsPosts/${post.slug}`);
   }
   await writeAuditLog(staff, {
     action: 'save_blog_post',
@@ -65,12 +65,12 @@ export async function setHighlight(
   const batch = writeBatch(db);
   allPosts
     .filter((p) => p.highlight === slot && p.slug !== post?.slug)
-    .forEach((p) => batch.update(doc(db, 'blogPosts', p.slug), { highlight: '' }));
-  if (post) batch.update(doc(db, 'blogPosts', post.slug), { highlight: slot });
+    .forEach((p) => batch.update(doc(db, 'newsPosts', p.slug), { highlight: '' }));
+  if (post) batch.update(doc(db, 'newsPosts', post.slug), { highlight: slot });
   try {
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'blogPosts');
+    handleFirestoreError(error, OperationType.WRITE, 'newsPosts');
   }
   await writeAuditLog(staff, {
     action: 'set_blog_highlight',
@@ -82,9 +82,9 @@ export async function setHighlight(
 
 export async function deleteBlogPost(staff: StaffAccount, post: BlogPost): Promise<void> {
   try {
-    await deleteDoc(doc(db, 'blogPosts', post.slug));
+    await deleteDoc(doc(db, 'newsPosts', post.slug));
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `blogPosts/${post.slug}`);
+    handleFirestoreError(error, OperationType.DELETE, `newsPosts/${post.slug}`);
   }
   await writeAuditLog(staff, {
     action: 'delete_blog_post',
@@ -99,9 +99,9 @@ export async function uploadBlogImage(staff: StaffAccount, file: File): Promise<
   const dataUrl = await compressBlogImage(file);
   const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   try {
-    await setDoc(doc(db, 'blogImages', id), { id, dataUrl, uploadedByUid: staff.uid, createdAt: new Date().toISOString() });
+    await setDoc(doc(db, 'newsImages', id), { id, dataUrl, uploadedByUid: staff.uid, createdAt: new Date().toISOString() });
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `blogImages/${id}`);
+    handleFirestoreError(error, OperationType.WRITE, `newsImages/${id}`);
   }
   return `${BLOG_PATH}/anh/${id}.jpg`;
 }
