@@ -445,7 +445,7 @@ service cloud.firestore {
         && isNonEmptyString(data.createdAt, 64);
     }
 
-    function isValidBlogPost(data, slug) {
+    function isValidNewsPost(data, slug) {
       return slug.matches('^[a-z0-9]+(-[a-z0-9]+)*$') && slug.size() <= 100
         && data.keys().hasOnly(['slug', 'title', 'excerpt', 'content', 'category', 'coverImage', 'coverAlt',
           'focusKeyword', 'seoTitle', 'seoDescription', 'author', 'status', 'highlight', 'publishedAt', 'createdAt', 'updatedAt'])
@@ -467,7 +467,7 @@ service cloud.firestore {
         && isNonEmptyString(data.updatedAt, 64);
     }
 
-    function isValidBlogImage(data, imageId) {
+    function isValidNewsImage(data, imageId) {
       return isValidId(imageId)
         && data.keys().hasOnly(['id', 'dataUrl', 'uploadedByUid', 'createdAt'])
         && data.id == imageId
@@ -696,7 +696,7 @@ service cloud.firestore {
     // Blog ("Tin tức"): drafts stay private to staff who may edit content
     match /newsPosts/{slug} {
       allow get, list: if resource.data.status == 'published' || can('manageContent', false, false);
-      allow create, update: if can('manageContent', false, false) && isValidBlogPost(request.resource.data, slug);
+      allow create, update: if can('manageContent', false, false) && isValidNewsPost(request.resource.data, slug);
       allow delete: if can('manageContent', false, false);
     }
 
@@ -704,7 +704,7 @@ service cloud.firestore {
     match /newsImages/{imageId} {
       allow get: if true;
       allow list: if false;
-      allow create: if can('manageContent', false, false) && isValidBlogImage(request.resource.data, imageId);
+      allow create: if can('manageContent', false, false) && isValidNewsImage(request.resource.data, imageId);
       allow update: if false;
       allow delete: if can('manageContent', false, false);
     }
